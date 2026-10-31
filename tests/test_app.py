@@ -4155,9 +4155,23 @@ def test_datetime_axis_calendar_selects_date_and_preserves_time(
         ]
     ).to_excel(book, index=False, header=False)
     assert blank_app.load_file(book)
+    blank_app._switch_tab('Axis')
     blank_app.x_axis_type_var.set('Date/Time')
     blank_app._update_x_axis_type()
     blank_app.x_start_var.set(start.isoformat(sep=' '))
+    blank_app.root.geometry('1000x800+80+60')
+    blank_app.root.update()
+
+    assert blank_app.x_start_calendar_button.master is blank_app.x_start_entry.master
+    assert blank_app.x_end_calendar_button.master is blank_app.x_end_entry.master
+    assert blank_app.x_start_calendar_button.cget('text') == '▦'
+    assert blank_app.x_end_calendar_button.cget('text') == '▦'
+    for calendar_button in (blank_app.x_start_calendar_button, blank_app.x_end_calendar_button):
+        assert calendar_button.winfo_ismapped()
+        assert calendar_button.winfo_width() > 0
+        assert calendar_button.winfo_rootx() + calendar_button.winfo_width() <= (
+            calendar_button.master.winfo_rootx() + calendar_button.master.winfo_width()
+        )
 
     blank_app._open_x_start_calendar()
     blank_app.root.update()
@@ -4169,13 +4183,56 @@ def test_datetime_axis_calendar_selects_date_and_preserves_time(
     widgets: list[tk.Misc] = [popup]
     for widget in widgets:
         widgets.extend(widget.winfo_children())
-    day_button = next(child for child in widgets if isinstance(child, ttk.Button) and str(child.cget('text')) == '15')
+    header = popup.winfo_children()[0]
+    year_row, month_row = header.winfo_children()
+    year_label = year_row.winfo_children()[1]
+    month_label = month_row.winfo_children()[1]
+    assert year_label.cget('text') == '2024'
+    assert month_label.cget('text') == 'jan'
+    year_row.winfo_children()[2].invoke()
+    assert year_label.cget('text') == '2025'
+    assert month_label.cget('text') == 'jan'
+    year_row.winfo_children()[0].invoke()
+    month_row.winfo_children()[2].invoke()
+    assert year_label.cget('text') == '2024'
+    assert month_label.cget('text') == 'feb'
+    month_row.winfo_children()[0].invoke()
+    assert month_label.cget('text') == 'jan'
+    widgets = [popup]
+    for widget in widgets:
+        widgets.extend(widget.winfo_children())
+    day_button = next(child for child in widgets if isinstance(child, tk.Button) and str(child.cget('text')) == '15')
+    saturday_button = next(
+        child for child in widgets if isinstance(child, tk.Button) and str(child.cget('text')) == '13'
+    )
+    sunday_button = next(child for child in widgets if isinstance(child, tk.Button) and str(child.cget('text')) == '14')
+    assert day_button.cget('background') == 'white'
+    assert saturday_button.cget('background') == '#e6e6e6'
+    assert sunday_button.cget('background') == '#e6e6e6'
+    start_button_bottom = (
+        blank_app.x_start_calendar_button.winfo_rooty() + blank_app.x_start_calendar_button.winfo_height()
+    )
+    assert popup.winfo_rooty() >= start_button_bottom - 2
     day_button.invoke()
     blank_app.root.update()
 
     assert blank_app.x_start_var.get() == '2024-01-15 09:30:00'
     assert blank_app.state.config.x_start == datetime(2024, 1, 15, 9, 30)
     assert blank_app.state.config.x_end is None
+    blank_app.x_end_var.set('2024-01-20 12:00')
+    blank_app.x_end_calendar_button.invoke()
+    blank_app.root.update()
+    end_popup = next(
+        child
+        for child in blank_app.root.winfo_children()
+        if isinstance(child, tk.Toplevel) and child is not blank_app.root
+    )
+    end_button_bottom = blank_app.x_end_calendar_button.winfo_rooty() + blank_app.x_end_calendar_button.winfo_height()
+    assert end_popup.winfo_rooty() >= end_button_bottom - 2
+    assert abs(end_popup.winfo_rootx() - blank_app.x_end_calendar_button.winfo_rootx()) <= 10
+    blank_app.root.event_generate('<Button-1>', x=5, y=5)
+    blank_app.root.update()
+    assert not end_popup.winfo_exists()
 
 
 def test_the_x_tick_step_can_be_set(blank_app: GraphPadApp) -> None:

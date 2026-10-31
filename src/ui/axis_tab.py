@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 import tkinter as tk
-from calendar import day_abbr, month_name, monthcalendar
+from calendar import day_abbr, month_abbr, monthcalendar
 from datetime import date, datetime
 from functools import partial
 from tkinter import colorchooser, messagebox, ttk
@@ -422,29 +422,31 @@ class AxisTabMixin(_AppBase):
         )
         self.x_start_var = tk.StringVar()
         self.x_end_var = tk.StringVar()
-        self.x_start_entry, self.x_end_entry = pair_row(
-            box,
-            ('Start date/time', self.x_start_var, (), self._update_x_axis_datetime),
-            ('End date/time', self.x_end_var, (), self._update_x_axis_datetime),
+        date_time_row = ttk.Frame(box)
+        date_time_row.pack(fill=tk.X, pady=(10, 0))
+        date_time_fields = (
+            ('Start date/time', self.x_start_var, self._open_x_start_calendar),
+            ('End date/time', self.x_end_var, self._open_x_end_calendar),
         )
-        calendar_buttons = ttk.Frame(box)
-        calendar_buttons.pack(fill=tk.X, pady=(2, 0))
-        start_calendar_cell = ttk.Frame(calendar_buttons)
-        start_calendar_cell.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
-        end_calendar_cell = ttk.Frame(calendar_buttons)
-        end_calendar_cell.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        self.x_start_calendar_button = ttk.Button(
-            start_calendar_cell,
-            text='Choose start date...',
-            command=self._open_x_start_calendar,
-        )
-        self.x_start_calendar_button.pack(fill=tk.X)
-        self.x_end_calendar_button = ttk.Button(
-            end_calendar_cell,
-            text='Choose end date...',
-            command=self._open_x_end_calendar,
-        )
-        self.x_end_calendar_button.pack(fill=tk.X)
+        date_time_entries: list[ttk.Entry] = []
+        date_time_buttons: list[ttk.Button] = []
+        for column, (label, variable, open_calendar) in enumerate(date_time_fields):
+            cell = ttk.Frame(date_time_row)
+            cell.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6) if column == 0 else 0)
+            ttk.Label(cell, text=label, font=('Segoe UI', 8)).pack(anchor=tk.W)
+            field = ttk.Frame(cell)
+            field.pack(fill=tk.X)
+            field.grid_columnconfigure(0, weight=1)
+            entry = ttk.Entry(field, textvariable=variable, width=8)
+            entry.grid(row=0, column=0, sticky=tk.EW)
+            entry.bind('<Return>', self._update_x_axis_datetime)
+            entry.bind('<FocusOut>', self._update_x_axis_datetime)
+            button = ttk.Button(field, text='▦', width=3, command=open_calendar)
+            button.grid(row=0, column=1, sticky=tk.E)
+            date_time_entries.append(entry)
+            date_time_buttons.append(button)
+        self.x_start_entry, self.x_end_entry = date_time_entries
+        self.x_start_calendar_button, self.x_end_calendar_button = date_time_buttons
         self.x_time_step_var = tk.StringVar(value='1')
         self.x_time_unit_var = tk.StringVar(value=TIME_AXIS_UNIT_LABELS['days'])
         time_step_entry, time_unit_combo = pair_row(
@@ -960,34 +962,44 @@ class AxisTabMixin(_AppBase):
         popup.title(f'Choose {limit} date')
         popup.transient(self.root)
         popup.resizable(False, False)
+        calendar_button = self.x_start_calendar_button if limit == 'start' else self.x_end_calendar_button
 
         header = ttk.Frame(popup, padding=6)
         header.pack(fill=tk.X)
+        year_row = ttk.Frame(header)
+        year_row.pack(fill=tk.X)
+        month_row = ttk.Frame(header)
+        month_row.pack(fill=tk.X)
+        year_var = tk.StringVar()
+        month_var = tk.StringVar()
+        ttk.Button(year_row, text='<', width=3, command=lambda: move_year(-1)).pack(side=tk.LEFT)
+        ttk.Label(year_row, textvariable=year_var, anchor=tk.CENTER, width=18).pack(side=tk.LEFT, expand=True)
+        ttk.Button(year_row, text='>', width=3, command=lambda: move_year(1)).pack(side=tk.RIGHT)
+        ttk.Button(month_row, text='<', width=3, command=lambda: move_month(-1)).pack(side=tk.LEFT)
+        ttk.Label(month_row, textvariable=month_var, anchor=tk.CENTER, width=18).pack(side=tk.LEFT, expand=True)
+        ttk.Button(month_row, text='>', width=3, command=lambda: move_month(1)).pack(side=tk.RIGHT)
         calendar_body = ttk.Frame(popup, padding=(6, 0, 6, 6))
         calendar_body.pack()
 
         def display_month() -> None:
-            """Redraw the month heading and its selectable days."""
-            for child in header.winfo_children():
-                if child is not previous_button and child is not next_button:
-                    child.destroy()
+            """Redraw the year, month and selectable days."""
+            year_var.set(str(shown_month[0]))
+            month_var.set(month_abbr[shown_month[1]].lower())
             for child in calendar_body.winfo_children():
                 child.destroy()
-            ttk.Label(
-                header,
-                text=f'{month_name[shown_month[1]]} {shown_month[0]}',
-                anchor=tk.CENTER,
-                width=18,
-            ).pack(side=tk.LEFT, padx=4)
             for column, weekday in enumerate(day_abbr):
                 ttk.Label(calendar_body, text=weekday, width=4, anchor=tk.CENTER).grid(row=0, column=column)
             for row, week in enumerate(monthcalendar(*shown_month), start=1):
                 for column, day in enumerate(week):
                     if day:
-                        ttk.Button(
+                        weekend = date(shown_month[0], shown_month[1], day).weekday() >= 5
+                        background = '#e6e6e6' if weekend else 'white'
+                        tk.Button(
                             calendar_body,
                             text=str(day),
                             width=3,
+                            background=background,
+                            activebackground=background,
                             command=partial(select_day, day),
                         ).grid(row=row, column=column, padx=1, pady=1)
 
@@ -1009,11 +1021,52 @@ class AxisTabMixin(_AppBase):
                 shown_month[:] = [shown_month[0] + 1, 1]
             display_month()
 
-        previous_button = ttk.Button(header, text='<', width=3, command=lambda: move_month(-1))
-        previous_button.pack(side=tk.LEFT)
-        next_button = ttk.Button(header, text='>', width=3, command=lambda: move_month(1))
-        next_button.pack(side=tk.RIGHT)
+        def move_year(offset: int) -> None:
+            """Move the calendar by one year without changing the displayed month."""
+            shown_month[0] += offset
+            display_month()
+
         display_month()
+        popup.update_idletasks()
+        calendar_button.update_idletasks()
+        popup_width = popup.winfo_reqwidth()
+        popup_height = popup.winfo_reqheight()
+        left = calendar_button.winfo_rootx()
+        below = calendar_button.winfo_rooty() + calendar_button.winfo_height()
+        screen_width = popup.winfo_screenwidth()
+        screen_height = popup.winfo_screenheight()
+        left = max(0, min(left, screen_width - popup_width))
+        top = below if below + popup_height <= screen_height else max(calendar_button.winfo_rooty() - popup_height, 0)
+        popup.geometry(f'+{left}+{top}')
+
+        def dismiss_on_root_click(_event: tk.Event[tk.Misc]) -> None:
+            """Close the calendar when a click lands outside its popup."""
+            if popup.winfo_exists():
+                popup.destroy()
+
+        def dismiss_when_focus_moves(_event: tk.Event[tk.Misc]) -> None:
+            """Close the calendar when it loses focus to another window."""
+            def close_if_focus_moved() -> None:
+                if not popup.winfo_exists():
+                    return
+                focused = popup.focus_get()
+                popup_path = str(popup)
+                focused_path = str(focused) if focused is not None else ''
+                if focused_path != popup_path and not focused_path.startswith(f'{popup_path}.'):
+                    popup.destroy()
+
+            popup.after_idle(close_if_focus_moved)
+
+        root_click_binding = self.root.bind('<Button-1>', dismiss_on_root_click, add='+')
+        popup.bind('<FocusOut>', dismiss_when_focus_moves, add='+')
+
+        def remove_root_click_binding(event: tk.Event[tk.Misc]) -> None:
+            if event.widget is popup:
+                self.root.unbind('<Button-1>', root_click_binding)
+
+        popup.bind('<Destroy>', remove_root_click_binding, add='+')
+        popup.bind('<Escape>', lambda _event: popup.destroy())
+        popup.focus_set()
 
     def _update_axis_lengths(self, _event: object = None) -> None:
         """Apply positive finite physical lengths to the two plotting axes.
