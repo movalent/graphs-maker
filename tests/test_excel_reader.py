@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import warnings
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -240,6 +241,58 @@ def test_x_values_read_across_a_row(tmp_path: Path) -> None:
     assert [(p.x, p.y) for p in series[1].points] == [(4.0, 8.0), (4.0, 12.0)]
 
 
+def test_datetime_x_values_read_from_excel_cells_and_text(tmp_path: Path) -> None:
+    first = datetime(2024, 1, 2, 9, 30)
+    second = datetime(2024, 1, 3, 12, 15)
+    book = write_book(
+        tmp_path,
+        [
+            ['Date', 'Response'],
+            [first, 10.0],
+            [second.isoformat(sep=' '), 12.0],
+        ],
+    )
+    table = read_table(book)
+
+    layout = detect_scatter_layout(table)
+    assert layout is not None
+    assert layout.x_direction == 'column'
+    series, label = read_xy(table, x_column=layout.x_index, y_columns=layout.y_columns, first_data_row=1, path=book)
+
+    assert label == 'Date'
+    assert [point.x for point in series[0].points] == [first, second]
+
+
+def test_datetime_x_values_read_across_a_row(tmp_path: Path) -> None:
+    first = datetime(2024, 1, 2, 9, 30)
+    second = datetime(2024, 1, 3, 12, 15)
+    book = write_book(
+        tmp_path,
+        [
+            ['Time', first, second],
+            ['Response', 'S1', 'S2'],
+            ['Value', 10.0, 20.0],
+            ['Value', 12.0, 22.0],
+        ],
+    )
+    table = read_table(book)
+
+    layout = detect_scatter_layout(table)
+    assert layout is not None
+    assert layout.x_direction == 'row'
+    series, _label = read_xy(
+        table,
+        x_row=layout.x_index,
+        y_columns=layout.y_columns,
+        series_row=layout.series_row,
+        first_data_row=layout.first_data_row,
+        path=book,
+    )
+
+    assert [point.x for point in series[0].points] == [first, first]
+    assert [point.x for point in series[1].points] == [second, second]
+
+
 def test_a_row_without_a_y_value_drops_the_point(tmp_path: Path) -> None:
     """Half a point cannot be drawn, so the pair is dropped and reported."""
     book = write_book(
@@ -323,6 +376,7 @@ def test_the_label_column_cannot_be_plotted() -> None:
     """Column one holds the row names, so offering it as a measurement would read nothing."""
     with pytest.raises(ExcelLayoutError, match='outside the sheet'):
         read_dataset(INPUT_FILE, columns=(0, 1))
+
 
 SCATTER_FILE = Path(__file__).resolve().parents[1] / 'input' / 'Conc_scatter_26-09-27.xlsx'
 

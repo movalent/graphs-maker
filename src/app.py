@@ -208,6 +208,7 @@ class GraphPadApp(
             self.x_break_high_entry,
         ):
             field.configure(state='normal' if scatter else 'disabled')
+        self._sync_x_axis_controls()
 
 
     def _sync_from_state(self) -> None:

@@ -7,7 +7,9 @@ import warnings
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import date, datetime
 from pathlib import Path
+from typing import cast
 
 import pandas as pd
 
@@ -148,7 +150,7 @@ def detect_scatter_layout(table: pd.DataFrame) -> ScatterLayout | None:
     grouped_layout = _detect_grouped_scatter_layout(table)
     if grouped_layout is not None:
         return grouped_layout
-    if _numbers_below(table, 0) >= MIN_SCATTER_VALUES:
+    if _x_values_below(table, 0) >= MIN_SCATTER_VALUES:
         y_columns = tuple(column for column in range(1, columns) if _numbers_below(table, column) >= MIN_SCATTER_VALUES)
         if y_columns:
             series_row = _first_text_row(table, y_columns)
@@ -160,7 +162,7 @@ def detect_scatter_layout(table: pd.DataFrame) -> ScatterLayout | None:
                 series_row=series_row,
                 first_data_row=first_data_row,
             )
-    if _numbers_in_row(table, 0) >= MIN_SCATTER_VALUES:
+    if _x_values_in_row(table, 0) >= MIN_SCATTER_VALUES:
         y_columns = tuple(column for column in range(1, columns) if _numbers_below(table, column) >= MIN_SCATTER_VALUES)
         if y_columns:
             series_row = _first_text_row(table, y_columns)
@@ -192,10 +194,10 @@ def _detect_grouped_scatter_layout(table: pd.DataFrame) -> ScatterLayout | None:
         return None
 
     first_data_row = next(
-        (row for row in range(x_label_row + 1, rows) if cell_number(table.iloc[row, 0]) is not None),
+        (row for row in range(x_label_row + 1, rows) if cell_x_value(table.iloc[row, 0]) is not None),
         None,
     )
-    if first_data_row is None or _numbers_below(table, 0, first_data_row) < MIN_SCATTER_VALUES:
+    if first_data_row is None or _x_values_below(table, 0, first_data_row) < MIN_SCATTER_VALUES:
         return None
     y_columns = tuple(column for column in range(1, columns) if _numbers_below(table, column, first_data_row) > 0)
     if not y_columns:
@@ -252,6 +254,16 @@ def _numbers_in_row(table: pd.DataFrame, row: int) -> int:
 
     """
     return sum(cell_number(value) is not None for value in table.iloc[row, :].tolist())
+
+
+def _x_values_below(table: pd.DataFrame, column: int, start: int = 1) -> int:
+    """Return how many cells below ``start`` hold a numeric or date/time x value."""
+    return sum(cell_x_value(value) is not None for value in table.iloc[start:, column].tolist())
+
+
+def _x_values_in_row(table: pd.DataFrame, row: int) -> int:
+    """Return how many cells in a row hold a numeric or date/time x value."""
+    return sum(cell_x_value(value) is not None for value in table.iloc[row, :].tolist())
 
 
 def _first_text_row(table: pd.DataFrame, columns: Sequence[int], start: int = 1) -> int | None:
@@ -378,6 +390,35 @@ def cell_number(value: object) -> float | None:
         return float(text)
     except ValueError:
         return None
+
+
+def cell_x_value(value: object) -> float | datetime | None:
+    """Return an x-axis value as a number or datetime, or ``None`` for an invalid cell.
+
+    Numeric values keep their existing interpretation. Native Excel date/time values and
+    parseable date/time text are returned as Python datetimes.
+
+    Args:
+        value: Raw cell value taken from the worksheet.
+
+    Returns:
+        The parsed number or datetime, or ``None`` for a blank or invalid value.
+
+    """
+    number = cell_number(value)
+    if number is not None:
+        return number
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, date):
+        return datetime.combine(value, datetime.min.time())
+    text = cell_text(value)
+    if not text:
+        return None
+    parsed = pd.to_datetime(text, errors='coerce')
+    if pd.isna(parsed):
+        return None
+    return cast(datetime, parsed.to_pydatetime())
 
 
 def _find_marker(row_labels: list[str], marker: str) -> int | None:
@@ -770,6 +811,7 @@ def read_xy(
     x_label = x_label or 'x'
 
     used: set[str] = set()
+    expected_x_type: type[float] | type[datetime] | None = None
     series: list[XYSeries] = []
     for name, columns_in_series in series_specs:
         points: list[XYPoint] = []
@@ -777,11 +819,17 @@ def read_xy(
         for row in range(first_data_row, rows):
             for column in columns_in_series:
                 if x_column is not None:
-                    x_value = cell_number(table.iloc[row, x_column])
+                    x_value = cell_x_value(table.iloc[row, x_column])
                 else:
                     assert x_row is not None
-                    x_value = cell_number(table.iloc[x_row, column])
+                    x_value = cell_x_value(table.iloc[x_row, column])
                 y_value = cell_number(table.iloc[row, column])
+                if x_value is not None:
+                    value_type = datetime if isinstance(x_value, datetime) else float
+                    if expected_x_type is None:
+                        expected_x_type = value_type
+                    elif value_type is not expected_x_type:
+                        x_value = None
                 if x_value is None or y_value is None:
                     skipped_by_column[column] += 1
                     continue

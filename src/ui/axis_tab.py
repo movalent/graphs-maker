@@ -13,9 +13,13 @@ from __future__ import annotations
 
 import math
 import tkinter as tk
+from calendar import day_abbr, month_name, monthcalendar
+from datetime import date, datetime
 from functools import partial
 from tkinter import colorchooser, messagebox, ttk
+from typing import cast
 
+import pandas as pd
 from matplotlib.ticker import AutoLocator
 
 from src.app_state import FALLBACK_COLOR, LineTarget, normalize_hex
@@ -25,6 +29,8 @@ from src.models import (
     DEFAULT_LABEL_ROTATION,
     REFERENCE_LINE_STYLE_LABELS,
     REFERENCE_LINE_STYLES,
+    TIME_AXIS_UNIT_LABELS,
+    TIME_AXIS_UNITS,
     ReferenceLine,
     ReferenceLineOrientation,
 )
@@ -35,7 +41,7 @@ from src.ui.widgets import bind_wheel, dropdown_row, number_row, option_row, pai
 
 # How an axis may be scaled. A log axis cannot start at or cross zero, so it is offered on
 # both axes the same way rather than being restricted to the value axis.
-AXIS_TYPES: tuple[str, ...] = ('Linear', 'Logarithmic')
+AXIS_TYPES: tuple[str, ...] = ('Linear', 'Logarithmic', 'Date/Time')
 # How far a label may be turned, in degrees. The whole turn is allowed because a label
 # reading up the side of the graph is turned ninety degrees, and a value outside this range
 # would draw text upside down or mirrored, which is never what anyone means.
@@ -69,6 +75,12 @@ class AxisTabMixin(_AppBase):
         # value, so a field left alone is never read as a request to fix the axis there.
         self.x_max_var.set('' if config.x_max is None else f'{config.x_max:g}')
         self.x_step_var.set('' if config.x_major_step is None else f'{config.x_major_step:g}')
+        self.x_axis_type_var.set('Date/Time' if config.x_axis_datetime else 'Linear')
+        self.x_start_var.set('' if config.x_start is None else config.x_start.isoformat(sep=' '))
+        self.x_end_var.set('' if config.x_end is None else config.x_end.isoformat(sep=' '))
+        self.x_time_step_var.set(str(config.x_time_step))
+        self.x_time_unit_var.set(TIME_AXIS_UNIT_LABELS[config.x_time_unit])
+        self._sync_x_axis_controls()
         self._set_axis_break_fields(config.x_axis_break, self.x_break_low_var, self.x_break_high_var)
         self._set_axis_break_fields(config.y_axis_break, self.y_break_low_var, self.y_break_high_var)
         self.x_axis_length_var.set(f'{config.x_axis_length_cm:g}')
@@ -393,6 +405,11 @@ class AxisTabMixin(_AppBase):
             wraplength=PANEL_WIDTH - 60,
         ).pack(anchor=tk.W, pady=(2, 0))
 
+        self.x_axis_type_var = tk.StringVar(value=AXIS_TYPES[0])
+        self.x_axis_type_combo = dropdown_row(
+            box, 'X axis type', self.x_axis_type_var, AXIS_TYPES, self._update_x_axis_type
+        )
+
         # A bar graph has no x values to scale, so the range is meaningless for one. The
         # fields are still shown rather than hidden, and greyed out, so the block does not
         # change shape as the graph type changes and the user can see what would apply.
@@ -403,6 +420,51 @@ class AxisTabMixin(_AppBase):
             ('X max', self.x_max_var, (), self._update_x_axis),
             ('X step', self.x_step_var, (), self._update_x_axis),
         )
+        self.x_start_var = tk.StringVar()
+        self.x_end_var = tk.StringVar()
+        self.x_start_entry, self.x_end_entry = pair_row(
+            box,
+            ('Start date/time', self.x_start_var, (), self._update_x_axis_datetime),
+            ('End date/time', self.x_end_var, (), self._update_x_axis_datetime),
+        )
+        calendar_buttons = ttk.Frame(box)
+        calendar_buttons.pack(fill=tk.X, pady=(2, 0))
+        start_calendar_cell = ttk.Frame(calendar_buttons)
+        start_calendar_cell.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        end_calendar_cell = ttk.Frame(calendar_buttons)
+        end_calendar_cell.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.x_start_calendar_button = ttk.Button(
+            start_calendar_cell,
+            text='Choose start date...',
+            command=self._open_x_start_calendar,
+        )
+        self.x_start_calendar_button.pack(fill=tk.X)
+        self.x_end_calendar_button = ttk.Button(
+            end_calendar_cell,
+            text='Choose end date...',
+            command=self._open_x_end_calendar,
+        )
+        self.x_end_calendar_button.pack(fill=tk.X)
+        self.x_time_step_var = tk.StringVar(value='1')
+        self.x_time_unit_var = tk.StringVar(value=TIME_AXIS_UNIT_LABELS['days'])
+        time_step_entry, time_unit_combo = pair_row(
+            box,
+            ('Time step', self.x_time_step_var, (), self._update_x_axis_datetime),
+            (
+                'Time step unit',
+                self.x_time_unit_var,
+                tuple(TIME_AXIS_UNIT_LABELS[unit] for unit in TIME_AXIS_UNITS),
+                self._update_x_axis_datetime,
+            ),
+        )
+        self.x_time_step_entry = time_step_entry
+        self.x_time_unit_combo = cast(ttk.Combobox, time_unit_combo)
+        ttk.Label(
+            box,
+            text='Date/time values accept common date and time formats.',
+            font=('Segoe UI', 8),
+            wraplength=PANEL_WIDTH - 60,
+        ).pack(anchor=tk.W, pady=(2, 0))
         self.x_break_low_var = tk.StringVar()
         self.x_break_high_var = tk.StringVar()
         self.x_break_low_entry, self.x_break_high_entry = pair_row(
@@ -416,9 +478,6 @@ class AxisTabMixin(_AppBase):
         # kind of text: a row of sample names against a column of numbers.
         self.x_tick_font_var = tk.StringVar()
         number_row(box, 'X tick text size', self.x_tick_font_var, self._update_fonts)
-
-        self.x_axis_type_var = tk.StringVar(value=AXIS_TYPES[0])
-        self.x_axis_type_combo = dropdown_row(box, 'X axis type', self.x_axis_type_var, AXIS_TYPES, None)
 
         self.x_axis_length_var = tk.StringVar()
         number_row(box, 'X axis length (cm)', self.x_axis_length_var, self._update_axis_lengths)
@@ -539,13 +598,7 @@ class AxisTabMixin(_AppBase):
         interval: tuple[float, float] | None = None
         if low_text or high_text:
             low, high = optional_number(low_text), optional_number(high_text)
-            if (
-                low is None
-                or high is None
-                or not math.isfinite(low)
-                or not math.isfinite(high)
-                or low >= high
-            ):
+            if low is None or high is None or not math.isfinite(low) or not math.isfinite(high) or low >= high:
                 messagebox.showerror(
                     'Invalid axis break',
                     'Enter finite increasing break limits, or leave both fields blank.',
@@ -799,11 +852,168 @@ class AxisTabMixin(_AppBase):
             _event: Unused; the field applies the value itself.
 
         """
-        if self.syncing:
+        if self.syncing or self.state.config.x_axis_datetime:
             return
         self.state.config.x_max = optional_number(self.x_max_var.get())
         self.state.config.x_major_step = optional_number(self.x_step_var.get())
         self.redraw()
+
+    def _dataset_has_datetime_x(self) -> bool:
+        """Return whether the loaded scatter data has datetime x values."""
+        points = [point for one in self.state.dataset.series for point in one.points]
+        return bool(points) and all(isinstance(point.x, datetime) for point in points)
+
+    def _sync_x_axis_controls(self) -> None:
+        """Enable only the X-axis range controls that apply to the selected scale."""
+        scatter = self.state.config.chart == 'scatter'
+        datetime_axis = scatter and self.state.config.x_axis_datetime
+        numeric_state = 'normal' if scatter and not datetime_axis else 'disabled'
+        datetime_state = 'normal' if datetime_axis else 'disabled'
+        for field in (self.x_max_entry, self.x_step_entry, self.x_break_low_entry, self.x_break_high_entry):
+            field.configure(state=numeric_state)
+        for field in (self.x_start_entry, self.x_end_entry, self.x_time_step_entry):
+            field.configure(state=datetime_state)
+        self.x_time_unit_combo.configure(state=datetime_state)
+        self.x_start_calendar_button.configure(state=datetime_state)
+        self.x_end_calendar_button.configure(state=datetime_state)
+        self.x_axis_type_combo.configure(state='normal' if scatter else 'disabled')
+
+    def _update_x_axis_type(self, _event: object = None) -> None:
+        """Select a numeric or date/time X axis for the loaded scatter values."""
+        if self.syncing:
+            return
+        selected_datetime = self.x_axis_type_var.get() == 'Date/Time'
+        if selected_datetime != self._dataset_has_datetime_x():
+            messagebox.showerror(
+                'X-axis type does not match data',
+                'Choose Date/Time for date/time X values and Linear or Logarithmic for numeric X values.',
+                parent=self.root,
+            )
+            self._sync_axis()
+            return
+        self.state.config.x_axis_datetime = selected_datetime
+        self._sync_x_axis_controls()
+        self.redraw()
+
+    def _update_x_axis_datetime(self, _event: object = None) -> None:
+        """Apply date/time X-axis limits and a positive, unit-aware tick interval."""
+        if self.syncing or not self.state.config.x_axis_datetime:
+            return
+        start_text, end_text = self.x_start_var.get().strip(), self.x_end_var.get().strip()
+        parsed_start = pd.to_datetime(start_text, errors='coerce') if start_text else None
+        parsed_end = pd.to_datetime(end_text, errors='coerce') if end_text else None
+        if (parsed_start is not None and pd.isna(parsed_start)) or (parsed_end is not None and pd.isna(parsed_end)):
+            messagebox.showerror(
+                'Invalid date/time range',
+                'Enter a valid start or end date/time value, or leave it blank for an automatic limit.',
+                parent=self.root,
+            )
+            self._sync_axis()
+            return
+        start = parsed_start.to_pydatetime() if parsed_start is not None else None
+        end = parsed_end.to_pydatetime() if parsed_end is not None else None
+        if start is not None and end is not None and start >= end:
+            messagebox.showerror(
+                'Invalid date/time range',
+                'The end date/time must be later than the start date/time.',
+                parent=self.root,
+            )
+            self._sync_axis()
+            return
+        try:
+            step = int(self.x_time_step_var.get().strip())
+        except ValueError:
+            step = 0
+        unit = next(
+            (key for key, label in TIME_AXIS_UNIT_LABELS.items() if label == self.x_time_unit_var.get()),
+            None,
+        )
+        if step <= 0 or unit is None:
+            messagebox.showerror(
+                'Invalid time step',
+                'Enter a positive whole-number time step and choose a unit.',
+                parent=self.root,
+            )
+            self._sync_axis()
+            return
+        self.state.config.x_start = start
+        self.state.config.x_end = end
+        self.state.config.x_time_step = step
+        self.state.config.x_time_unit = unit
+        self.redraw()
+
+    def _open_x_start_calendar(self) -> None:
+        """Open a calendar for choosing the start date while preserving its time."""
+        self._open_x_axis_calendar('start')
+
+    def _open_x_end_calendar(self) -> None:
+        """Open a calendar for choosing the end date while preserving its time."""
+        self._open_x_axis_calendar('end')
+
+    def _open_x_axis_calendar(self, limit: str) -> None:
+        """Show a small month calendar and apply its selected date to one X-axis limit."""
+        variable = self.x_start_var if limit == 'start' else self.x_end_var
+        parsed = pd.to_datetime(variable.get().strip(), errors='coerce')
+        initial = parsed.to_pydatetime() if not pd.isna(parsed) else datetime.now()
+        shown_month = [initial.year, initial.month]
+        popup = tk.Toplevel(self.root)
+        popup.title(f'Choose {limit} date')
+        popup.transient(self.root)
+        popup.resizable(False, False)
+
+        header = ttk.Frame(popup, padding=6)
+        header.pack(fill=tk.X)
+        calendar_body = ttk.Frame(popup, padding=(6, 0, 6, 6))
+        calendar_body.pack()
+
+        def display_month() -> None:
+            """Redraw the month heading and its selectable days."""
+            for child in header.winfo_children():
+                if child is not previous_button and child is not next_button:
+                    child.destroy()
+            for child in calendar_body.winfo_children():
+                child.destroy()
+            ttk.Label(
+                header,
+                text=f'{month_name[shown_month[1]]} {shown_month[0]}',
+                anchor=tk.CENTER,
+                width=18,
+            ).pack(side=tk.LEFT, padx=4)
+            for column, weekday in enumerate(day_abbr):
+                ttk.Label(calendar_body, text=weekday, width=4, anchor=tk.CENTER).grid(row=0, column=column)
+            for row, week in enumerate(monthcalendar(*shown_month), start=1):
+                for column, day in enumerate(week):
+                    if day:
+                        ttk.Button(
+                            calendar_body,
+                            text=str(day),
+                            width=3,
+                            command=partial(select_day, day),
+                        ).grid(row=row, column=column, padx=1, pady=1)
+
+        def select_day(day: int) -> None:
+            """Apply one day and keep the time already entered for this limit."""
+            selected = date(shown_month[0], shown_month[1], day)
+            current = pd.to_datetime(variable.get().strip(), errors='coerce')
+            time_value = current.to_pydatetime().time() if not pd.isna(current) else datetime.min.time()
+            variable.set(datetime.combine(selected, time_value).isoformat(sep=' '))
+            popup.destroy()
+            self._update_x_axis_datetime()
+
+        def move_month(offset: int) -> None:
+            """Move the calendar by one month and redraw it."""
+            shown_month[1] += offset
+            if shown_month[1] < 1:
+                shown_month[:] = [shown_month[0] - 1, 12]
+            elif shown_month[1] > 12:
+                shown_month[:] = [shown_month[0] + 1, 1]
+            display_month()
+
+        previous_button = ttk.Button(header, text='<', width=3, command=lambda: move_month(-1))
+        previous_button.pack(side=tk.LEFT)
+        next_button = ttk.Button(header, text='>', width=3, command=lambda: move_month(1))
+        next_button.pack(side=tk.RIGHT)
+        display_month()
 
     def _update_axis_lengths(self, _event: object = None) -> None:
         """Apply positive finite physical lengths to the two plotting axes.

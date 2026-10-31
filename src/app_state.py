@@ -1078,6 +1078,11 @@ class AppState:
         self.config.preview_decimals = DEFAULT_DECIMALS
         self.config.x_max = None
         self.config.x_major_step = None
+        self.config.x_axis_datetime = False
+        self.config.x_start = None
+        self.config.x_end = None
+        self.config.x_time_step = 1
+        self.config.x_time_unit = 'days'
         self.config.x_axis_length_cm = DEFAULT_X_AXIS_LENGTH_CM
         self.config.y_axis_length_cm = DEFAULT_Y_AXIS_LENGTH_CM
         self.config.label_rotation = DEFAULT_LABEL_ROTATION

@@ -5,11 +5,13 @@ from __future__ import annotations
 import itertools
 import struct
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 import src  # noqa: F401  (sets the MKL workaround before matplotlib is imported)
 from matplotlib import colors
+from matplotlib import dates as mdates
 from matplotlib.axes import Axes
 from matplotlib.collections import LineCollection
 from matplotlib.colors import to_hex
@@ -47,6 +49,7 @@ from src.models import (
     ReferenceLine,
     Sample,
     TextAnnotation,
+    TimeAxisUnit,
     XYPoint,
     XYSeries,
 )
@@ -611,6 +614,77 @@ def scatter_dataset() -> Dataset:
         x_label='Dose',
         y_label='Response',
     )
+
+
+@pytest.mark.parametrize(
+    ('unit', 'locator_type'),
+    [
+        ('minutes', mdates.MinuteLocator),
+        ('hours', mdates.HourLocator),
+        ('days', mdates.DayLocator),
+        ('weeks', mdates.DayLocator),
+        ('months', mdates.MonthLocator),
+        ('years', mdates.YearLocator),
+    ],
+)
+def test_datetime_scatter_axis_applies_limits_and_unit_ticks(
+    unit: TimeAxisUnit,
+    locator_type: type[mdates.DateLocator],
+) -> None:
+    start = datetime(2024, 1, 1)
+    end = datetime(2024, 2, 1)
+    dataset = Dataset(
+        samples=(),
+        series=(XYSeries('S1', (XYPoint(start, 1.0), XYPoint(datetime(2024, 1, 15), 2.0))),),
+        x_label='Time',
+        y_label='Response',
+    )
+
+    figure = plot_dataset(
+        dataset,
+        PlotConfig(
+            chart='scatter',
+            x_axis_datetime=True,
+            x_start=start,
+            x_end=end,
+            x_time_step=2,
+            x_time_unit=unit,
+            minor_ticks=True,
+        ),
+    )
+    axes = axes_of(figure)
+    figure.canvas.draw()
+
+    assert axes.get_xlim() == pytest.approx((mdates.date2num(start), mdates.date2num(end)))
+    assert isinstance(axes.xaxis.get_major_locator(), locator_type)
+
+
+@pytest.mark.parametrize(
+    ('config', 'bound'),
+    [
+        (PlotConfig(chart='scatter', x_axis_datetime=True, x_start=datetime(2024, 1, 5)), 'left'),
+        (PlotConfig(chart='scatter', x_axis_datetime=True, x_end=datetime(2024, 1, 20)), 'right'),
+    ],
+)
+def test_datetime_scatter_axis_accepts_one_sided_limits(
+    config: PlotConfig,
+    bound: str,
+) -> None:
+    dataset = Dataset(
+        samples=(),
+        series=(XYSeries('S1', (XYPoint(datetime(2024, 1, 10), 1.0), XYPoint(datetime(2024, 1, 15), 2.0))),),
+        x_label='Time',
+        y_label='Response',
+    )
+
+    low, high = axes_of(plot_dataset(dataset, config)).get_xlim()
+
+    if bound == 'left':
+        assert low == pytest.approx(mdates.date2num(datetime(2024, 1, 5)))
+        assert high > low
+    else:
+        assert high == pytest.approx(mdates.date2num(datetime(2024, 1, 20)))
+        assert low < high
 
 
 def test_axis_lengths_stay_fixed_as_decorations_expand_the_figure(

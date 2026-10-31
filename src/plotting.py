@@ -5,10 +5,12 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from statistics import fmean, stdev
 from typing import Literal, cast
 
 import numpy as np
+from matplotlib import dates as mdates
 from matplotlib import font_manager, rcParams
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
@@ -43,6 +45,7 @@ from src.models import (
     ReferenceLine,
     Sample,
     TextAnnotation,
+    TimeAxisUnit,
     XYPoint,
     XYSeries,
 )
@@ -556,7 +559,7 @@ def _add_bar_break_marks(
             )
 
     for start, end in marks:
-        (mark,) = ax.plot(
+        mark, = ax.plot(
             (start[0], end[0]),
             (start[1], end[1]),
             transform=ax.transAxes,
@@ -633,8 +636,8 @@ def _apply_scatter_value_axis(ax: Axes, series: Sequence[XYSeries], dataset: Dat
 
 def _summarize_scatter_series(series: XYSeries) -> tuple[XYSeries, tuple[float, ...]]:
     """Return one mean point and sample SD per x value in a scatter series."""
-    replicates: dict[float, list[float]] = {}
-    rows: dict[float, int] = {}
+    replicates: dict[float | datetime, list[float]] = {}
+    rows: dict[float | datetime, int] = {}
     for point in series.points:
         replicates.setdefault(point.x, []).append(point.y)
         rows.setdefault(point.x, point.row)
@@ -1704,7 +1707,7 @@ def plot_distributions(dataset: Dataset, config: PlotConfig | None = None) -> Fi
                     if not horizontal
                     else ([observed, observed], [center - half_width, center + half_width])
                 )
-                mark, = ax.plot(
+                (mark,) = ax.plot(
                     *coordinates,
                     color=edge,
                     linewidth=line_width,
@@ -1846,6 +1849,30 @@ def _apply_distribution_value_axis(
     _finish_value_axis(ax, dataset, config, horizontal)
 
 
+def _datetime_locator(unit: TimeAxisUnit, step: int) -> mdates.DateLocator:
+    """Build the date locator that matches a user's tick interval."""
+    if step <= 0:
+        raise ValueError('A date/time tick interval must be a positive whole number.')
+    if unit == 'minutes':
+        return mdates.MinuteLocator(interval=step)  # type: ignore[no-untyped-call]
+    if unit == 'hours':
+        return mdates.HourLocator(interval=step)  # type: ignore[no-untyped-call]
+    if unit == 'days':
+        return mdates.DayLocator(interval=step)  # type: ignore[no-untyped-call]
+    if unit == 'weeks':
+        return mdates.DayLocator(interval=step * 7)  # type: ignore[no-untyped-call]
+    if unit == 'months':
+        return mdates.MonthLocator(interval=step)  # type: ignore[no-untyped-call]
+    return mdates.YearLocator(base=step)  # type: ignore[no-untyped-call]
+
+
+def _matplotlib_x_value(value: float | datetime) -> float:
+    """Return a numeric x coordinate, converting datetimes to matplotlib date numbers."""
+    if isinstance(value, datetime):
+        return float(mdates.date2num(value))  # type: ignore[no-untyped-call]
+    return value
+
+
 def plot_scatter(dataset: Dataset, config: PlotConfig | None = None) -> Figure:
     """Draw one mean Y and standard deviation per X as Prism style points.
 
@@ -1867,6 +1894,12 @@ def plot_scatter(dataset: Dataset, config: PlotConfig | None = None) -> Figure:
     """
     settings = config or PlotConfig()
     raw_series = dataset.ordered_series(settings.series_order)
+    all_x_values = [point.x for one in raw_series for point in one.points]
+    has_datetime_x = any(isinstance(value, datetime) for value in all_x_values)
+    if has_datetime_x and any(not isinstance(value, datetime) for value in all_x_values):
+        raise ValueError('Scatter X values cannot mix numbers and date/time values.')
+    if settings.x_axis_datetime and not has_datetime_x:
+        raise ValueError('The date/time X axis requires date/time values in every scatter series.')
     summaries = tuple(_summarize_scatter_series(one) for one in raw_series)
     series = tuple(summary for summary, _deviations in summaries)
     deviations = tuple(deviations for _summary, deviations in summaries)
@@ -1893,7 +1926,7 @@ def plot_scatter(dataset: Dataset, config: PlotConfig | None = None) -> Figure:
     for one, errors, color, alpha in zip(series, deviations, colors, alphas, strict=True):
         target_ax = secondary_ax if one.name in secondary_names and secondary_ax is not None else ax
         marker, fill = _point_marks(settings, one.name, color)
-        x_values = [point.x for point in one.points]
+        x_values = [_matplotlib_x_value(point.x) for point in one.points]
         y_values = [point.y for point in one.points]
         if any(errors):
             drawn = target_ax.errorbar(
@@ -1943,17 +1976,37 @@ def plot_scatter(dataset: Dataset, config: PlotConfig | None = None) -> Figure:
             dataset,
             _secondary_axis_config(settings),
         )
-    # The x axis is the scatter plot's own to frame, and it carries the same two controls
-    # the value axis does. The lower end is left to matplotlib, which pads the points
-    # sensibly; only the top and the tick spacing are the user's to set.
-    if settings.x_max is not None:
-        ax.set_xlim(left=ax.get_xlim()[0], right=settings.x_max)
-    if settings.x_major_step:
-        ax.xaxis.set_major_locator(MultipleLocator(settings.x_major_step))
+    if has_datetime_x:
+        current_low, current_high = ax.get_xlim()
+        x_low = _matplotlib_x_value(settings.x_start) if settings.x_start is not None else current_low
+        x_high = _matplotlib_x_value(settings.x_end) if settings.x_end is not None else current_high
+        if x_low >= x_high:
+            automatic_span = max(current_high - current_low, 1 / 1440)
+            if settings.x_start is not None and settings.x_end is None:
+                x_high = x_low + automatic_span
+            elif settings.x_end is not None and settings.x_start is None:
+                x_low = x_high - automatic_span
+        ax.set_xlim(x_low, x_high)
+        locator = (
+            _datetime_locator(settings.x_time_unit, settings.x_time_step)
+            if settings.x_axis_datetime
+            else mdates.AutoDateLocator()  # type: ignore[no-untyped-call]
+        )
+        ax.xaxis.set_major_locator(locator)
+        ax.xaxis.set_major_formatter(
+            mdates.ConciseDateFormatter(locator)  # type: ignore[no-untyped-call]
+        )
+    else:
+        # The numeric x axis keeps its automatic lower end and the user's optional upper
+        # limit and tick spacing.
+        if settings.x_max is not None:
+            ax.set_xlim(left=ax.get_xlim()[0], right=settings.x_max)
+        if settings.x_major_step:
+            ax.xaxis.set_major_locator(MultipleLocator(settings.x_major_step))
     # The x label is written after the shared axis finishing, because that helper clears the
     # x label for a bar graph, where the samples are named along that axis instead.
     ax.set_xlabel(settings.x_label_override or dataset.x_label)
-    _apply_minor_ticks(ax, settings)
+    _apply_minor_ticks(ax, settings, x_axis=not has_datetime_x)
     if secondary_ax is not None:
         _apply_minor_ticks(secondary_ax, settings, x_axis=False)
     if settings.curve_fit_enabled:
@@ -1965,7 +2018,7 @@ def plot_scatter(dataset: Dataset, config: PlotConfig | None = None) -> Figure:
                 continue
             try:
                 fit = fit_polynomial(
-                    [point.x for point in one.points],
+                    [_matplotlib_x_value(point.x) for point in one.points],
                     [point.y for point in one.points],
                     degree,
                     settings.curve_fit_confidence / 100.0,
@@ -2055,7 +2108,8 @@ def plot_scatter(dataset: Dataset, config: PlotConfig | None = None) -> Figure:
             margins.pop('right', None)
         fig.subplots_adjust(**margins)
     _fix_axes_dimensions(fig, ax, settings)
-    _apply_axis_break(ax, settings.x_axis_break, 'x')
+    if not has_datetime_x:
+        _apply_axis_break(ax, settings.x_axis_break, 'x')
     _apply_axis_break(ax, settings.y_axis_break, 'y')
     if secondary_ax is not None:
         _apply_axis_break(secondary_ax, settings.secondary_y_axis_break, 'y')

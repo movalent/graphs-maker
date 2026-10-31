@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tkinter as tk
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from tkinter import ttk
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import pytest
+from matplotlib import dates as mdates
 from matplotlib import rcParams
 from matplotlib.colors import to_hex
 from matplotlib.image import imread
@@ -2432,6 +2434,7 @@ def test_the_axis_fields_are_on_the_axis_tab(app: GraphPadApp) -> None:
     assert app.y_max_var.get() != ''
     assert 'Show minor ticks' in _captions_in(_tab_frame(app, 1))
     assert {'Break from', 'Break to'} <= _captions_in(_tab_frame(app, 1))
+    assert 'Date/Time' in tuple(app.x_axis_type_combo.cget('values'))
 
 
 def test_minor_ticks_can_be_toggled_from_the_axis_tab(app: GraphPadApp) -> None:
@@ -4099,6 +4102,80 @@ def test_the_x_axis_top_can_be_set(blank_app: GraphPadApp) -> None:
     low, high = blank_app.canvas.figure.axes[0].get_xlim()
     assert high == pytest.approx(300.0)
     assert low < 300.0
+
+
+def test_datetime_x_axis_accepts_limits_and_unit_ticks(
+    blank_app: GraphPadApp,
+    tmp_path: Path,
+) -> None:
+    start = datetime(2024, 1, 1, 9)
+    end = datetime(2024, 1, 2, 9)
+    book = tmp_path / 'datetime-scatter.xlsx'
+    pd.DataFrame(
+        [
+            ['Time', 'Response'],
+            [start, 10.0],
+            [datetime(2024, 1, 1, 12), 12.0],
+        ]
+    ).to_excel(book, index=False, header=False)
+
+    assert blank_app.load_file(book)
+    assert blank_app.state.config.chart == 'scatter'
+    blank_app.x_axis_type_var.set('Date/Time')
+    blank_app._update_x_axis_type()
+    blank_app.x_start_var.set(start.isoformat(sep=' '))
+    blank_app._update_x_axis_datetime()
+    assert blank_app.state.config.x_start == start
+    assert blank_app.state.config.x_end is None
+    blank_app.x_end_var.set(end.isoformat(sep=' '))
+    blank_app.x_time_step_var.set('3')
+    blank_app.x_time_unit_var.set('Hours')
+    blank_app._update_x_axis_datetime()
+    blank_app.root.update()
+
+    assert blank_app.state.config.x_axis_datetime
+    assert blank_app.state.config.x_start == start
+    assert blank_app.state.config.x_end == end
+    assert blank_app.state.config.x_time_step == 3
+    assert blank_app.state.config.x_time_unit == 'hours'
+    assert blank_app.canvas.figure.axes[0].get_xlim() == pytest.approx((mdates.date2num(start), mdates.date2num(end)))
+
+
+def test_datetime_axis_calendar_selects_date_and_preserves_time(
+    blank_app: GraphPadApp,
+    tmp_path: Path,
+) -> None:
+    start = datetime(2024, 1, 1, 9, 30)
+    book = tmp_path / 'datetime-calendar.xlsx'
+    pd.DataFrame(
+        [
+            ['Time', 'Response'],
+            [start, 10.0],
+            [datetime(2024, 1, 1, 12), 12.0],
+        ]
+    ).to_excel(book, index=False, header=False)
+    assert blank_app.load_file(book)
+    blank_app.x_axis_type_var.set('Date/Time')
+    blank_app._update_x_axis_type()
+    blank_app.x_start_var.set(start.isoformat(sep=' '))
+
+    blank_app._open_x_start_calendar()
+    blank_app.root.update()
+    popup = next(
+        child
+        for child in blank_app.root.winfo_children()
+        if isinstance(child, tk.Toplevel) and child is not blank_app.root
+    )
+    widgets: list[tk.Misc] = [popup]
+    for widget in widgets:
+        widgets.extend(widget.winfo_children())
+    day_button = next(child for child in widgets if isinstance(child, ttk.Button) and str(child.cget('text')) == '15')
+    day_button.invoke()
+    blank_app.root.update()
+
+    assert blank_app.x_start_var.get() == '2024-01-15 09:30:00'
+    assert blank_app.state.config.x_start == datetime(2024, 1, 15, 9, 30)
+    assert blank_app.state.config.x_end is None
 
 
 def test_the_x_tick_step_can_be_set(blank_app: GraphPadApp) -> None:

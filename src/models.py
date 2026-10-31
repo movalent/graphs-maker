@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from statistics import fmean, stdev
 from typing import Literal
 
@@ -55,6 +56,16 @@ DEFAULT_CHART: ChartKind = 'bar'
 XDirection = Literal['column', 'row']
 X_DIRECTIONS: tuple[XDirection, ...] = ('column', 'row')
 X_DIRECTION_LABELS: dict[XDirection, str] = {'column': 'Column', 'row': 'Row'}
+TimeAxisUnit = Literal['minutes', 'hours', 'days', 'weeks', 'months', 'years']
+TIME_AXIS_UNITS: tuple[TimeAxisUnit, ...] = ('minutes', 'hours', 'days', 'weeks', 'months', 'years')
+TIME_AXIS_UNIT_LABELS: dict[TimeAxisUnit, str] = {
+    'minutes': 'Minutes',
+    'hours': 'Hours',
+    'days': 'Days',
+    'weeks': 'Weeks',
+    'months': 'Months',
+    'years': 'Years',
+}
 # The starting point for the x direction of a sheet that has to be read by hand. A tidy
 # dataset, which is the more common of the two shapes, keeps its x values down a column. The
 # field is seeded from the sheet where it can be worked out, so this only applies to a sheet
@@ -212,13 +223,13 @@ class XYPoint:
     """One paired measurement from a scatter sheet.
 
     Attributes:
-        x: The independent value.
+        x: The numeric or date/time independent value.
         y: The dependent value.
         row: Worksheet row the pair came from, kept so a click can name the right point.
 
     """
 
-    x: float
+    x: float | datetime
     y: float
     row: int = 0
 
@@ -473,6 +484,11 @@ class PlotConfig:
         x_max: Upper limit of the x axis, or ``None`` to let matplotlib frame the points.
         x_major_step: Spacing of the x axis major ticks, or ``None`` for automatic.
             A bar graph has no x values to scale, so these describe a scatter plot only.
+        x_axis_datetime: Whether the scatter x axis uses date/time values and ticks.
+        x_start: Lower date/time limit for the scatter x axis, or ``None`` for automatic.
+        x_end: Upper date/time limit for the scatter x axis, or ``None`` for automatic.
+        x_time_step: Positive date/time tick interval.
+        x_time_unit: Unit used by the date/time tick interval.
         x_axis_length_cm: Physical width of the plotting area, in centimeters.
         y_axis_length_cm: Physical height of the plotting area, in centimeters.
         connect_series: Scatter series whose points are joined by a line when
@@ -565,6 +581,11 @@ class PlotConfig:
     preview_decimals: int | None = DEFAULT_DECIMALS
     x_max: float | None = None
     x_major_step: float | None = None
+    x_axis_datetime: bool = False
+    x_start: datetime | None = None
+    x_end: datetime | None = None
+    x_time_step: int = 1
+    x_time_unit: TimeAxisUnit = 'days'
     x_axis_length_cm: float = DEFAULT_X_AXIS_LENGTH_CM
     y_axis_length_cm: float = DEFAULT_Y_AXIS_LENGTH_CM
     connect_series: tuple[str, ...] = ()

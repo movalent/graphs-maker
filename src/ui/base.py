@@ -163,6 +163,16 @@ class _AppBase:
     x_axis_length_var: tk.StringVar
     x_max_entry: ttk.Entry
     x_step_entry: ttk.Entry
+    x_start_var: tk.StringVar
+    x_end_var: tk.StringVar
+    x_time_step_var: tk.StringVar
+    x_time_unit_var: tk.StringVar
+    x_start_entry: ttk.Entry
+    x_end_entry: ttk.Entry
+    x_start_calendar_button: ttk.Button
+    x_end_calendar_button: ttk.Button
+    x_time_step_entry: ttk.Entry
+    x_time_unit_combo: ttk.Combobox
     x_tick_font_var: tk.StringVar
     x_axis_type_var: tk.StringVar
     x_axis_type_combo: ttk.Combobox
