@@ -1207,23 +1207,23 @@ def test_the_toolbar_guard_allows_a_click_while_it_is_idle(app: GraphPadApp) -> 
 
 def test_the_options_live_on_tabs(app: GraphPadApp) -> None:
     names = [app.tabs.tab(index, 'text') for index in range(app.tabs.index('end'))]
-    assert names == ['General', 'Axis', 'Plot style', 'Data preview']
+    assert names == ['Graph', 'Appearance', 'Axes & Scale']
 
 
-def test_the_axis_thickness_lives_on_the_axis_tab(app: GraphPadApp) -> None:
-    assert 'Axis line width' in _captions_in(_tab_frame(app, 1))
-    assert 'Axis line width' not in _captions_in(_tab_frame(app, 2))
+def test_the_axis_thickness_lives_on_the_axes_and_scale_tab(app: GraphPadApp) -> None:
+    assert 'Axis line width' in _captions_in(_tab_frame(app, 2))
+    assert 'Axis line width' not in _captions_in(_tab_frame(app, 1))
 
 
-def test_the_bar_thickness_lives_on_the_plot_style_tab(app: GraphPadApp) -> None:
-    assert 'Outline width' in _captions_in(_tab_frame(app, 2))
-    assert 'Outline width' not in _captions_in(_tab_frame(app, 1))
+def test_the_bar_thickness_lives_on_the_appearance_tab(app: GraphPadApp) -> None:
+    assert 'Outline width' in _captions_in(_tab_frame(app, 1))
+    assert 'Outline width' not in _captions_in(_tab_frame(app, 2))
 
 
-def test_the_grouped_layout_lives_on_the_plot_style_tab(app: GraphPadApp) -> None:
+def test_the_grouped_layout_lives_on_the_appearance_tab(app: GraphPadApp) -> None:
     """It is a statement about the drawing, so it moved off the Groups tab."""
-    assert 'Group samples (Prism)' in _captions_in(_tab_frame(app, 2))
-    assert 'Group samples (Prism)' not in _captions_in(_tab_frame(app, 3))
+    assert 'Group samples (Prism)' in _captions_in(_tab_frame(app, 1))
+    assert 'Group samples (Prism)' not in _captions_in(_tab_frame(app, 2))
 
 
 def _comboboxes_in(widget: tk.Misc) -> list[ttk.Combobox]:
@@ -1237,13 +1237,13 @@ def _comboboxes_in(widget: tk.Misc) -> list[ttk.Combobox]:
 
 
 def _show_style_tab(app: GraphPadApp) -> None:
-    """Bring the Plot style tab to the front, so its widgets are mapped and can be clicked.
+    """Bring the Appearance tab to the front, so its widgets are mapped and can be clicked.
 
     A widget on a tab that is not showing is unmapped, and Tk delivers a synthetic click to
     an unmapped widget as a no-op, so a click test has to select the tab first. The palette
     picker moved here from the Groups tab, so the clicks now go to this one.
     """
-    app.tabs.select(app.tabs.tabs()[2])
+    app.tabs.select(app.tabs.tabs()[1])
     app.root.update()
     app.root.update_idletasks()
 
@@ -1257,7 +1257,7 @@ def _real_widget_click(widget: tk.Misc) -> None:
 def test_the_palette_box_matches_the_other_dropdowns(app: GraphPadApp) -> None:
     """A picker of a different height to the comboboxes beside it looks like a mistake."""
     _show_style_tab(app)
-    combos = _comboboxes_in(_tab_frame(app, 2))
+    combos = _comboboxes_in(_tab_frame(app, 1))
     assert combos
     assert app.palette_button.winfo_reqheight() == combos[0].winfo_reqheight()
     assert app.palette_button.winfo_height() == combos[0].winfo_height()
@@ -1289,7 +1289,7 @@ def test_clicking_the_palette_swatch_still_opens_the_menu(app: GraphPadApp) -> N
 def test_the_graph_type_and_orientation_are_offered(app: GraphPadApp) -> None:
     """The kind of graph is a statement about the whole graph; the turn of it is a style one."""
     general = _captions_in(_tab_frame(app, 0))
-    style = _captions_in(_tab_frame(app, 2))
+    style = _captions_in(_tab_frame(app, 1))
     assert 'Graph type' in general
     assert 'Graph type' not in style
     assert 'Graph orientation' in style
@@ -1307,7 +1307,7 @@ def test_the_inverted_orientation_is_not_offered(app: GraphPadApp) -> None:
     """
     offered = {
         str(value)
-        for control in _comboboxes_in(_tab_frame(app, 2))
+        for control in _comboboxes_in(_tab_frame(app, 1))
         for value in control.cget('values')
     }
     assert ORIENTATION_LABELS['inverted'] not in offered
@@ -1549,8 +1549,8 @@ def test_a_sheet_with_markers_is_not_asked_about(blank_app: GraphPadApp) -> None
     assert INPUT_FILE.name not in blank_app._remembered_layout
 
 
-def test_the_palette_button_lives_on_the_plot_style_tab(app: GraphPadApp) -> None:
-    assert 'Colour palette' in _captions_in(_tab_frame(app, 2))
+def test_the_palette_button_lives_on_the_appearance_tab(app: GraphPadApp) -> None:
+    assert 'Colour palette' in _captions_in(_tab_frame(app, 1))
     assert 'Colour palette' not in _captions_in(_tab_frame(app, 0))
 
 
@@ -1783,7 +1783,7 @@ def test_axis_panel_can_add_and_remove_reference_lines(app: GraphPadApp) -> None
 
 
 def test_new_reference_line_controls_keep_the_mouse_wheel_scroll_binding(app: GraphPadApp) -> None:
-    app._switch_tab('Axis')
+    app._switch_tab('Axes & Scale')
     for position in range(8):
         assert app.state.add_reference_line('horizontal', float(position))
     app._sync_reference_lines()
@@ -2034,19 +2034,19 @@ def test_saving_with_transparency_clears_label_boxes_and_restores_them(
 
 def test_each_setting_sits_on_the_tab_it_belongs_to(app: GraphPadApp) -> None:
     general = _captions_in(_tab_frame(app, 0))
-    axis = _captions_in(_tab_frame(app, 1))
-    style = _captions_in(_tab_frame(app, 2))
+    axis = _captions_in(_tab_frame(app, 2))
+    style = _captions_in(_tab_frame(app, 1))
 
     assert 'Plot title' in general
     assert {'Title font type', 'Title text size', 'Title position'} <= general
     assert 'Show legend' in general
     assert {'Legend font type', 'Legend text size', 'Legend position'} <= general
     assert 'Graph type' in general
-    # How the marks are drawn is a style choice, so it moved off the General tab.
+    # How the marks are drawn is a style choice, so it moved off the Graph tab.
     assert {'Replicate points', 'Replicate spread', 'Graph orientation'} <= style
     assert not {'Replicate points', 'Replicate spread', 'Graph orientation'} & general
 
-    # The Axis tab is split into one block per axis, each with its own name, range and font.
+    # The Axes & Scale tab is split into blocks for each axis, each with its own range and font.
     # The rotation sits with the x axis, whose labels are the ones long enough to need it.
     assert {
         'X axis',
@@ -2074,11 +2074,11 @@ def test_each_setting_sits_on_the_tab_it_belongs_to(app: GraphPadApp) -> None:
     # because the block on the border already says which axis it is.
     assert 'Y axis title' not in axis
     assert 'From the sheet' not in axis
-    # The title and the legend are not part of an axis, so their sizes sit on General.
+    # The title and the legend are not part of an axis, so their sizes sit on Graph.
     assert 'Legend font size' not in axis
     assert 'Title font size' not in axis
 
-    # The Plot style tab carries the whole drawing, in the order it is dressed in.
+    # The Appearance tab carries the whole drawing, in the order it is dressed in.
     assert {
         'Join the points with a line',
         'Replicate points',
@@ -2097,10 +2097,10 @@ def test_each_setting_sits_on_the_tab_it_belongs_to(app: GraphPadApp) -> None:
     assert 'Point type (all entries)' in style
 
     # Grouping had a tab of its own until it was left with nothing else, so it now sits at
-    # the bottom of the Plot style tab, after the per sample block it acts alongside.
+    # the bottom of the Appearance tab, after the per-sample block it acts alongside.
     assert 'Groups' in style
     assert 'Group samples as' in style
-    assert not _captions_in(_tab_frame(app, 3)) & {'Colour by', 'Group samples as', 'Groups'}
+    assert not _captions_in(_tab_frame(app, 2)) & {'Colour by', 'Group samples as', 'Groups'}
 
 
 def test_the_legend_has_a_block_of_its_own(app: GraphPadApp) -> None:
@@ -2213,7 +2213,7 @@ def test_the_panel_carries_no_explaining_sentences(app: GraphPadApp) -> None:
     everywhere = _captions_in(app.panel)
     for gone in (
         'Applies to every series. A single one is connected from the block below.',
-        'Turn the legend off on the General tab to see the names alone.',
+        'Turn the legend off on the Graph tab to see the names alone.',
         'Choosing a palette recolours every bar; set a bar colour afterwards to keep one.',
     ):
         assert gone not in everywhere
@@ -2231,7 +2231,7 @@ def test_the_bar_style_block_hides_with_no_selection(state: AppState, monkeypatc
     )
     _hide(window)
     try:
-        assert 'Clear style' not in _captions_in(_tab_frame(window, 2))
+        assert 'Clear style' not in _captions_in(_tab_frame(window, 1))
         assert window.style_frame.winfo_manager() == ''
     finally:
         window.root.destroy()
@@ -2307,8 +2307,8 @@ def _entries_in(widget: tk.Misc) -> list[tk.Entry]:
 def test_the_wheel_scrolls_the_options_over_the_controls_themselves(app: GraphPadApp) -> None:
     """The wheel must work where the pointer actually is, not just over the gaps.
 
-    The Plot style tab is the tallest of the four, so it is the one that has to be
-    scrolled. A Tk binding fires on the widget it was made on and nowhere below it, so the
+    The Appearance tab is the tallest, so it is the one that has to be scrolled. A Tk
+    binding fires on the widget it was made on and nowhere below it, so the
     wheel has to be bound to every control as well as to the canvas behind them: bound to
     the canvas alone it worked over the gaps in the panel and did nothing at all over the
     fields and checkboxes, which is where the pointer spends its time.
@@ -2317,7 +2317,7 @@ def test_the_wheel_scrolls_the_options_over_the_controls_themselves(app: GraphPa
     canvas = app._body_canvas
     before = canvas.yview()[0]
     # A field on the tab, not the canvas behind it: this is the case that was broken.
-    entry = _entries_in(_tab_frame(app, 2))[0]
+    entry = _entries_in(_tab_frame(app, 1))[0]
     entry.event_generate('<MouseWheel>', delta=-120)
     app.root.update()
     assert canvas.yview()[0] > before
@@ -2326,7 +2326,7 @@ def test_the_wheel_scrolls_the_options_over_the_controls_themselves(app: GraphPa
 def test_the_tallest_tab_really_is_taller_than_the_panel(app: GraphPadApp) -> None:
     """The scroll above is only worth anything if there is something to scroll to.
 
-    Found while fixing the wheel: the Plot style tab had grown past the space left for the
+    Found while fixing the wheel: the Appearance tab had grown past the space left for the
     options, and the wheel did not work, so the bottom of the tab was simply unreachable.
     """
     _show_style_tab(app)
@@ -2350,8 +2350,7 @@ def test_the_notebook_does_not_reserve_the_tallest_tab_for_all_of_them(app: Grap
         frame = _tab_frame(app, index)
         frame.update_idletasks()
         heights[app.tabs.tab(index, 'text')] = frame.winfo_reqheight()
-    # The Data preview tab is a single field and must not be as tall as the Plot style tab.
-    assert heights['Data preview'] < heights['Plot style']
+    assert heights['Graph'] < max(heights['Appearance'], heights['Axes & Scale'])
 
 
 def test_tab_content_is_a_child_of_the_scrollable_body(app: GraphPadApp) -> None:
@@ -2367,7 +2366,7 @@ def test_switching_tabs_returns_options_to_the_top(app: GraphPadApp) -> None:
     app.root.update()
     assert app._body_canvas.yview()[0] > 0
 
-    app.tabs.select(1)
+    app.tabs.select(2)
     app.root.update()
 
     assert app._body_canvas.yview()[0] == 0
@@ -2379,7 +2378,7 @@ def test_scrolling_up_does_not_leave_blank_space_above_options(app: GraphPadApp)
     canvas = app._body_canvas
     canvas.yview_moveto(1)
     app.root.update()
-    style = _tab_frame(app, 2)
+    style = _tab_frame(app, 1)
     for _ in range(40):
         style.event_generate('<MouseWheel>', delta=120)
     app.root.update()
@@ -2389,7 +2388,7 @@ def test_scrolling_up_does_not_leave_blank_space_above_options(app: GraphPadApp)
 
 
 def test_general_options_stay_at_the_top_after_scrolling_up(app: GraphPadApp) -> None:
-    """Returning to the top of General must place the first setting below the tab header."""
+    """Returning to the top of Graph must place the first setting below the tab header."""
     _show_style_tab(app)
     app._body_canvas.yview_moveto(1)
     app.root.update()
@@ -2407,37 +2406,20 @@ def test_general_options_stay_at_the_top_after_scrolling_up(app: GraphPadApp) ->
     assert first_option.winfo_rooty() == general.winfo_rooty() + 6
 
 
-def test_data_preview_ignores_wheel_when_content_fits(app: GraphPadApp) -> None:
-    """Upward wheel input on a short tab must not shift its options down in the viewport."""
-    app.tabs.select(3)
-    app.root.update()
-    preview = _tab_frame(app, 3)
-    first_option = next(child for child in preview.winfo_children() if child.winfo_manager())
-    assert app._body_canvas.bbox('all')[3] <= app._body_canvas.winfo_height()
-
-    for _ in range(8):
-        preview.event_generate('<MouseWheel>', delta=120)
-    app.root.update()
-
-    assert app._body_canvas.yview()[0] == 0
-    assert preview.winfo_rooty() == app._body_canvas.winfo_rooty()
-    assert first_option.winfo_rooty() == preview.winfo_rooty() + 6
-
-
 def test_the_swatch_shows_the_selected_colour(app: GraphPadApp) -> None:
     app._select_row(0)
     assert str(app.swatch.cget('background')).lower() == app.state.color_of('Control').lower()
 
 
-def test_the_axis_fields_are_on_the_axis_tab(app: GraphPadApp) -> None:
+def test_the_axis_fields_are_on_the_axes_and_scale_tab(app: GraphPadApp) -> None:
     assert app.tabs.index('current') == 0
     assert app.y_max_var.get() != ''
-    assert 'Show minor ticks' in _captions_in(_tab_frame(app, 1))
-    assert {'Break from', 'Break to'} <= _captions_in(_tab_frame(app, 1))
+    assert 'Show minor ticks' in _captions_in(_tab_frame(app, 2))
+    assert {'Break from', 'Break to'} <= _captions_in(_tab_frame(app, 2))
     assert 'Date/Time' in tuple(app.x_axis_type_combo.cget('values'))
 
 
-def test_minor_ticks_can_be_toggled_from_the_axis_tab(app: GraphPadApp) -> None:
+def test_minor_ticks_can_be_toggled_from_the_axes_and_scale_tab(app: GraphPadApp) -> None:
     assert not app.state.config.minor_ticks
 
     app.minor_ticks_check.invoke()
@@ -2983,8 +2965,8 @@ def test_controls_update_the_state(app: GraphPadApp) -> None:
     assert app.state.config.jitter == pytest.approx(0.4)
 
 
-def test_error_bar_direction_is_available_in_style_tab(app: GraphPadApp) -> None:
-    style = _captions_in(_tab_frame(app, 2))
+def test_error_bar_direction_is_available_in_appearance_tab(app: GraphPadApp) -> None:
+    style = _captions_in(_tab_frame(app, 1))
 
     assert 'Error bar direction' in style
     assert app.error_direction_var.get() == 'Both'
@@ -3123,7 +3105,7 @@ def test_every_point_shape_is_offered(app: GraphPadApp) -> None:
 
 def test_point_type_controls_cover_global_and_selected_entries(blank_app: GraphPadApp) -> None:
     """The graph-wide selector is always available and the selected-entry selector is contextual."""
-    assert 'Point type (all entries)' in _captions_in(_tab_frame(blank_app, 2))
+    assert 'Point type (all entries)' in _captions_in(_tab_frame(blank_app, 1))
     assert not blank_app.bar_point_type_frame.winfo_manager()
     assert 'Point type' not in _captions_in(_tab_frame(blank_app, 0))
     assert blank_app.load_file(INPUT_FILE)
@@ -3859,13 +3841,13 @@ def test_scatter_adjustments_mark_the_graph_dirty(blank_app: GraphPadApp) -> Non
 
 
 def test_both_axes_stay_on_screen_for_either_kind_of_graph(blank_app: GraphPadApp) -> None:
-    """The Axis tab always offers both axes for normal and XY table graphs."""
+    """The Axes & Scale tab always offers both axes for normal and XY table graphs."""
     _scatter(blank_app)
-    axis = _captions_in(_tab_frame(blank_app, 1))
+    axis = _captions_in(_tab_frame(blank_app, 2))
     assert {'X axis', 'X max', 'Y axis', 'Y max'} <= axis
     assert blank_app.load_file(INPUT_FILE)
     blank_app.root.update()
-    assert {'X axis', 'X max', 'Y axis', 'Y max'} <= _captions_in(_tab_frame(blank_app, 1))
+    assert {'X axis', 'X max', 'Y axis', 'Y max'} <= _captions_in(_tab_frame(blank_app, 2))
 
 
 def test_secondary_y_axis_controls_start_collapsed_and_off(app: GraphPadApp) -> None:
@@ -3971,7 +3953,7 @@ def test_the_label_rotation_belongs_to_the_x_axis(app: GraphPadApp) -> None:
     are more than a few, which is what the rotation is for. The value axis carries one
     number, which stays readable upright.
     """
-    tab = _tab_frame(app, 1)
+    tab = _tab_frame(app, 2)
     blocks = {str(child.cget('text')): child for child in tab.winfo_children() if child.winfo_class() == 'TLabelframe'}
     assert set(blocks) == {'X axis', 'Y axis', 'Reference lines'}
     assert 'Label rotation' in _captions_in(blocks['X axis'])
@@ -4155,7 +4137,7 @@ def test_datetime_axis_calendar_selects_date_and_preserves_time(
         ]
     ).to_excel(book, index=False, header=False)
     assert blank_app.load_file(book)
-    blank_app._switch_tab('Axis')
+    blank_app._switch_tab('Axes & Scale')
     blank_app.x_axis_type_var.set('Date/Time')
     blank_app._update_x_axis_type()
     blank_app.x_start_var.set(start.isoformat(sep=' '))
@@ -4407,12 +4389,12 @@ def test_the_labels_and_the_legend_are_independent_in_the_window(blank_app: Grap
 
 
 def _show_bar_style_tab(app: GraphPadApp) -> None:
-    """Bring the Bar style tab to the front, where the per series controls live.
+    """Bring the Appearance tab to the front, where the per-series controls live.
 
     A widget on a tab that is not showing is unmapped, and Tk delivers a synthetic click to
     an unmapped widget as a no-op, so a click test has to select the tab first.
     """
-    app.tabs.select(app.tabs.tabs()[2])
+    app.tabs.select(app.tabs.tabs()[1])
     app.root.update()
 
 

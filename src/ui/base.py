@@ -389,6 +389,14 @@ class _AppBase:
 
         """
 
+    def _build_graph_tab(self, tab: ttk.Frame) -> None:
+        """Create the tab holding what the graph as a whole looks like.
+
+        Args:
+            tab: The Graph tab frame.
+
+        """
+
     def _build_annotation_controls(self, panel: tk.Widget) -> None:
         """Add the control that starts placing a text annotation."""
 
@@ -406,11 +414,27 @@ class _AppBase:
 
         """
 
+    def _build_axes_tab(self, tab: ttk.Frame) -> None:
+        """Create the tab holding the name, scale, range and fonts of each axis.
+
+        Args:
+            tab: The Axes & Scale tab frame.
+
+        """
+
     def _build_style_panel(self, panel: ttk.Frame) -> None:
         """Create the tab holding how the drawing itself is dressed.
 
         Args:
             panel: The Plot style tab frame.
+
+        """
+
+    def _build_appearance_tab(self, panel: ttk.Frame) -> None:
+        """Create the tab holding how the drawing itself is dressed.
+
+        Args:
+            panel: The Appearance tab frame.
 
         """
 

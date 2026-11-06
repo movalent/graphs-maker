@@ -919,7 +919,9 @@ class DataPaneMixin(_AppBase):
         if notes:
             messagebox.showwarning('File loaded with warnings', '\n'.join(notes), parent=self.root)
     def _sync_data(self) -> None:
-        """Put the data preview's field back, and tell the grid how to round its values."""
+        """Sync preview precision even while its former tab is absent from the panel."""
+        if not hasattr(self, 'decimals_var'):
+            self.decimals_var = tk.StringVar(self.root)
         chosen = self.state.config.preview_decimals
         self.decimals_var.set('' if chosen is None else str(chosen))
         self.sheet.set_decimals(chosen)

@@ -439,14 +439,13 @@ class ShellMixin(_AppBase):
             header: The fixed header frame where the tab buttons are placed.
 
         """
-        self._tab_manager = _TabManager(('General', 'Axis', 'Plot style', 'Data preview'))
+        self._tab_manager = _TabManager(('Graph', 'Appearance', 'Axes & Scale'))
         self._tab_frames = self._tab_manager._build(header, self._body_inner, self._switch_tab)
 
         # Build content into the frames
-        self._build_general_tab(self._tab_frames['General'])
-        self._build_axis_tab(self._tab_frames['Axis'])
-        self._build_style_panel(self._tab_frames['Plot style'])
-        self._build_preview_tab(self._tab_frames['Data preview'])
+        self._build_graph_tab(self._tab_frames['Graph'])
+        self._build_appearance_tab(self._tab_frames['Appearance'])
+        self._build_axes_tab(self._tab_frames['Axes & Scale'])
 
         # Expose the tab manager interface for tests
         self.tabs = self._tab_manager
@@ -495,6 +494,20 @@ class ShellMixin(_AppBase):
         else:
             self._body_inner.update_idletasks()
             self._body_canvas.configure(scrollregion=self._body_canvas.bbox('all'))
+
+    # --- Tab builder aliases (Phase 1: new tab structure) ---
+    def _build_graph_tab(self, tab: ttk.Frame) -> None:
+        """Build the Graph tab (formerly General tab)."""
+        self._build_general_tab(tab)
+
+    def _build_appearance_tab(self, tab: ttk.Frame) -> None:
+        """Build the Appearance tab (formerly Plot style tab)."""
+        self._build_style_panel(tab)
+
+    def _build_axes_tab(self, tab: ttk.Frame) -> None:
+        """Build the Axes & Scale tab (formerly Axis tab)."""
+        self._build_axis_tab(tab)
+
     def _file_label(self) -> str:
         """Return the text describing the loaded file.
 
