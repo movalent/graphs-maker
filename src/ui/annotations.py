@@ -12,7 +12,7 @@ from matplotlib.text import Text
 from src.app_state import MAX_ANNOTATION_FONT_SIZE, MIN_ANNOTATION_FONT_SIZE
 from src.models import DEFAULT_FONT_TYPE, TextAnnotation
 from src.ui.base import _AppBase
-from src.ui.general_tab import FONT_CHOICES
+from src.ui.graph_tab import FONT_CHOICES
 
 ANNOTATION_GID_PREFIX = 'graph-annotation-'
 
@@ -41,7 +41,7 @@ class AnnotationMixin(_AppBase):
         """Add the button that starts graph annotation placement.
 
         Args:
-            panel: The General tab panel that receives the control.
+            panel: The Graph tab panel that receives the control.
 
         """
         self._annotation_placing = False

@@ -35,6 +35,7 @@ def test_preferences_round_trip(tmp_path: Path) -> None:
         last_output_dir='C:/recent-output',
         remember_last_directories=False,
         auto_refresh_preview=False,
+        preview_decimals=4,
         undo_history_limit=12,
         show_confirmations=False,
     )

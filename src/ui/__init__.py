@@ -7,7 +7,7 @@ The package is split so that the parts can be read one at a time:
 - :mod:`src.ui.widgets` builds the rows and blocks the panel is assembled from.
 - :mod:`src.ui.shell` holds the panel, the file bar and the scrollable area around them.
 - :mod:`src.ui.sample_list` holds the list of samples and the per sample style block.
-- :mod:`src.ui.general_tab`, :mod:`src.ui.axis_tab` and :mod:`src.ui.style_tab` each build
+- :mod:`src.ui.graph_tab`, :mod:`src.ui.axis_tab` and :mod:`src.ui.style_tab` each build
   one tab of the notebook.
 - :mod:`src.ui.annotations` creates, styles and moves free-text labels on the graph.
 - :mod:`src.ui.data_pane` draws the graph, reads the file, and shows the sheet preview.

@@ -8,7 +8,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from src.graphpad_style import PALETTES
-from src.models import CHART_LABELS, ORIENTATION_LABELS, SAMPLE_CHARTS
+from src.models import CHART_LABELS, MAX_DECIMALS, MIN_DECIMALS, ORIENTATION_LABELS, SAMPLE_CHARTS
 from src.preferences import EXPORT_FORMATS, Preferences
 
 PreferenceApplier = Callable[[Preferences], bool]
@@ -44,10 +44,12 @@ class PreferencesDialog:
         graph = ttk.Frame(notebook, padding=12)
         export = ttk.Frame(notebook, padding=12)
         interface = ttk.Frame(notebook, padding=12)
+        data = ttk.Frame(notebook, padding=12)
         behavior = ttk.Frame(notebook, padding=12)
         notebook.add(graph, text='Graph Defaults')
         notebook.add(export, text='Export')
         notebook.add(interface, text='Interface')
+        notebook.add(data, text='Data')
         notebook.add(behavior, text='Behavior')
 
         self._choice(
@@ -130,6 +132,18 @@ class PreferencesDialog:
         ttk.Label(interface, text='Panel width changes take effect immediately.').pack(anchor=tk.W, pady=(4, 8))
         self._text(interface, 'UI font family', 'ui_font_family', preferences.ui_font_family)
         self._number(interface, 'UI font size', 'ui_font_size', preferences.ui_font_size)
+
+        self._number(
+            data,
+            'Decimal places in data preview',
+            'preview_decimals',
+            '' if preferences.preview_decimals is None else preferences.preview_decimals,
+        )
+        ttk.Label(
+            data,
+            text='Leave blank to show the sheet exactly as it is. Valid values are 0 to 10.',
+            wraplength=400,
+        ).pack(anchor=tk.W, pady=(4, 0))
 
         self._check(
             behavior, 'Automatically refresh graph preview', 'auto_refresh_preview', preferences.auto_refresh_preview
@@ -234,6 +248,8 @@ class PreferencesDialog:
                 value = {'above': 'Above graph', 'right': 'Right of graph', 'inside': 'Top right (inside graph)'}[value]
             elif name == 'default_export_format':
                 value = value.upper()
+            elif name == 'preview_decimals':
+                value = '' if value is None else value
             variable.set(str(value))
         for name, boolean_variable in self._booleans.items():
             boolean_variable.set(getattr(preferences, name))
@@ -261,6 +277,17 @@ class PreferencesDialog:
             values[name] = mapping[caption]
         for name in ('default_jitter',):
             values[name] = float(str(values[name]))
+        preview_decimals = str(values.get('preview_decimals', '')).strip()
+        if preview_decimals:
+            number = float(preview_decimals)
+            if number != int(number):
+                raise ValueError('Decimal places must be a whole number between 0 and 10.')
+            value = int(number)
+            if not MIN_DECIMALS <= value <= MAX_DECIMALS:
+                raise ValueError(f'Decimal places must be between {MIN_DECIMALS} and {MAX_DECIMALS}.')
+            values['preview_decimals'] = value
+        else:
+            values['preview_decimals'] = None
         for name in ('default_export_dpi', 'panel_width', 'ui_font_size', 'undo_history_limit'):
             values[name] = int(str(values[name]))
         values.update({name: variable.get() for name, variable in self._booleans.items()})

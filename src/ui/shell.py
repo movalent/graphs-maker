@@ -234,6 +234,7 @@ class ShellMixin(_AppBase):
             return False
         self.preferences = preferences
         self.state.set_preferences(preferences)
+        self._sync_data()
         if not self._output_hint_explicit:
             self.output_hint = None
             self.file_var.set(self._file_label())
@@ -456,6 +457,16 @@ class ShellMixin(_AppBase):
         self._update_tab_button_styles()
         self._show_tab_content()
 
+    def _sync_visibility(self) -> None:
+        """Refresh visibility across the tab mixins after a tab or chart change."""
+        from src.ui.axes_tab import AxesTabMixin
+        from src.ui.graph_tab import GraphTabMixin
+        from src.ui.sample_list import SampleListMixin
+
+        SampleListMixin._sync_visibility(self)
+        GraphTabMixin._sync_visibility(self)
+        AxesTabMixin._sync_visibility(self)
+
     def _switch_tab(self, tab_name: str) -> None:
         """Switch to the given tab."""
         if tab_name == self._current_tab:
@@ -464,6 +475,7 @@ class ShellMixin(_AppBase):
         self._tab_manager.set_current_tab(tab_name)
         self._tab_manager.update_tab_style()
         self._show_tab_content()
+        self._sync_visibility()
 
     def _update_tab_button_styles(self) -> None:
         """Update button styles to show which tab is active."""
@@ -494,19 +506,6 @@ class ShellMixin(_AppBase):
         else:
             self._body_inner.update_idletasks()
             self._body_canvas.configure(scrollregion=self._body_canvas.bbox('all'))
-
-    # --- Tab builder aliases (Phase 1: new tab structure) ---
-    def _build_graph_tab(self, tab: ttk.Frame) -> None:
-        """Build the Graph tab (formerly General tab)."""
-        self._build_general_tab(tab)
-
-    def _build_appearance_tab(self, tab: ttk.Frame) -> None:
-        """Build the Appearance tab (formerly Plot style tab)."""
-        self._build_style_panel(tab)
-
-    def _build_axes_tab(self, tab: ttk.Frame) -> None:
-        """Build the Axes & Scale tab (formerly Axis tab)."""
-        self._build_axis_tab(tab)
 
     def _file_label(self) -> str:
         """Return the text describing the loaded file.

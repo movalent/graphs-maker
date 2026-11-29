@@ -1,4 +1,4 @@
-"""The General tab: what the graph as a whole is, and what kind of graph it is.
+"""The Graph tab: what the graph as a whole is, and what kind of graph it is.
 
 This is the tab a reader starts on, and its order is the order the choices are made in: the
 graph is given a title, that title is given a font, a legend is asked for and styled, and
@@ -19,6 +19,7 @@ from src.models import (
     CURVE_FIT_MODEL_LABELS,
     CURVE_FIT_MODELS,
     DEFAULT_CHART,
+    DEFAULT_CONNECT_POINTS,
     DEFAULT_FONT_TYPE,
     DEFAULT_LEGEND_POSITION,
     DEFAULT_TITLE_POSITION,
@@ -61,11 +62,23 @@ LEGEND_POSITION_CHOICES: tuple[str, ...] = tuple(LEGEND_LABELS[one] for one in L
 TITLE_POSITION_CHOICES: tuple[str, ...] = tuple(TITLE_LABELS[one] for one in TITLE_POSITIONS)
 
 
-class GeneralTabMixin(_AppBase):
+class GraphTabMixin(_AppBase):
     """What the graph is as a whole: its title, its legend and its kind."""
 
-    def _sync_general(self) -> None:
-        """Put the General tab's fields back, showing the settings that are really in use."""
+    def _sync_visibility(self) -> None:
+        """Show scatter-only controls when the graph uses paired x/y data."""
+        is_scatter = self.state.config.chart == 'scatter'
+        if is_scatter and not self.xy_frame.winfo_manager():
+            self.xy_frame.pack(fill=tk.X)
+        elif not is_scatter and self.xy_frame.winfo_manager():
+            self.xy_frame.pack_forget()
+        if hasattr(self, 'curve_fit_frame'):
+            if not is_scatter and self.curve_fit_frame.winfo_manager():
+                self.curve_fit_frame.pack_forget()
+                self.curve_fit_toggle.configure(text='Curve Fitting ▸')
+
+    def _sync_graph(self) -> None:
+        """Put the Graph tab's fields back, showing the settings that are really in use."""
         config = self.state.config
         self._refresh_list()
         self.title_var.set(config.title or '')
@@ -92,8 +105,9 @@ class GeneralTabMixin(_AppBase):
         # The scatter block is shown, hidden or greyed according to the kind of graph, so it
         # has to be brought into step with the chart field that was just set.
         self._sync_scatter_panels()
+        GraphTabMixin._sync_visibility(self)
 
-    def _build_general_tab(self, tab: ttk.Frame) -> None:
+    def _build_graph_tab(self, tab: ttk.Frame) -> None:
         """Create the tab holding what the graph as a whole looks like.
 
         The order is the order the choices are made in when the graph is first put together:
@@ -102,7 +116,7 @@ class GeneralTabMixin(_AppBase):
         fields below are needed at all.
 
         Args:
-            tab: The General tab frame.
+            tab: The Graph tab frame.
 
         """
         self.title_var = tk.StringVar()
@@ -136,8 +150,26 @@ class GeneralTabMixin(_AppBase):
         # A scatter plot needs to be told where its x values are and which row names the
         # series, which a bar graph never does, so this block only appears for one.
         self.xy_frame = section(tab, 'Scatter plot only')
+        self._build_graph_scatter_controls(self.xy_frame)
         self._build_xy_controls(self.xy_frame)
         self._build_curve_fit_controls(self.xy_frame)
+
+    def _build_graph_scatter_controls(self, panel: ttk.Labelframe) -> None:
+        """Create graph-level settings that only apply to scatter plots."""
+        self.connect_var = tk.BooleanVar(value=DEFAULT_CONNECT_POINTS)
+        ttk.Checkbutton(
+            panel,
+            text='Join the points with a line',
+            variable=self.connect_var,
+            command=self._update_connect,
+        ).pack(anchor=tk.W)
+        self.point_labels_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            panel,
+            text='Name each series at its rightmost point',
+            variable=self.point_labels_var,
+            command=self._update_point_labels,
+        ).pack(anchor=tk.W, pady=(4, 0))
 
     def _build_title_controls(self, panel: tk.Widget) -> None:
         """Create the controls that say how the plot title is drawn.
@@ -258,7 +290,14 @@ class GeneralTabMixin(_AppBase):
             panel: The scatter-only section.
 
         """
-        fit_panel = section(panel, 'Curve fit')
+        self.curve_fit_toggle = ttk.Button(
+            panel,
+            text='Curve Fitting ▸',
+            command=self._toggle_curve_fit,
+        )
+        self.curve_fit_toggle.pack(anchor=tk.W, pady=(10, 0))
+        fit_panel = ttk.Frame(panel, padding=6)
+        self.curve_fit_frame = fit_panel
         self.curve_fit_enabled_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(
             fit_panel,
@@ -325,6 +364,15 @@ class GeneralTabMixin(_AppBase):
             ('Equation font', self.curve_fit_equation_font_var, FONT_CHOICES, self._update_curve_fit),
             ('Equation size', self.curve_fit_equation_size_var, (), self._update_curve_fit),
         )
+
+    def _toggle_curve_fit(self) -> None:
+        """Expand or collapse the optional curve-fitting controls."""
+        if self.curve_fit_frame.winfo_manager():
+            self.curve_fit_frame.pack_forget()
+            self.curve_fit_toggle.configure(text='Curve Fitting ▸')
+        else:
+            self.curve_fit_frame.pack(fill=tk.X, pady=(4, 0))
+            self.curve_fit_toggle.configure(text='Curve Fitting ▾')
 
     def _update_curve_fit(self, _event: object = None) -> None:
         """Apply curve-fit, confidence-band, and equation display settings."""
@@ -394,6 +442,7 @@ class GeneralTabMixin(_AppBase):
         self.chart_var.set(CHART_LABELS[chosen])
         self.state.config.chart = chosen
         self._sync_scatter_panels()
+        GraphTabMixin._sync_visibility(self)
         if chosen == 'scatter':
             self.sheet.set_mode('x_and_y')
             self._seed_scatter_fields()
@@ -465,7 +514,7 @@ class GeneralTabMixin(_AppBase):
     def _update_point_labels(self, _event: object = None) -> None:
         """Name every series beside its rightmost point, or name none of them.
 
-        This is separate from the legend, which stays on the General tab. Either may be
+        This is separate from the legend, which stays on the Graph tab. Either may be
         shown on its own, and both together, so a graph with a legend above and names at
         the right is a choice rather than an accident.
 

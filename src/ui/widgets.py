@@ -153,6 +153,41 @@ def section(parent: tk.Widget, text: str) -> ttk.Labelframe:
     return box
 
 
+class CollapsibleFrame(ttk.Labelframe):
+    """A labelled section that can collapse its content while keeping its title."""
+
+    def __init__(
+        self,
+        parent: tk.Widget,
+        text: str,
+        collapsed: bool = True,
+        **kwargs: object,
+    ) -> None:
+        super().__init__(parent, text=text, **kwargs)
+        self._content = ttk.Frame(self)
+        self._toggle = ttk.Button(self, text='▾' if not collapsed else '▸', command=self.toggle)
+        self._toggle.pack(anchor=tk.W, pady=(0, 2))
+        self.set_collapsed(collapsed)
+
+    def set_collapsed(self, collapsed: bool) -> None:
+        """Expand or collapse the frame content."""
+        self._collapsed = collapsed
+        if collapsed:
+            self._content.pack_forget()
+            self._toggle.configure(text='▸')
+        else:
+            self._content.pack(fill=tk.BOTH, expand=True)
+            self._toggle.configure(text='▾')
+
+    def toggle(self) -> None:
+        """Toggle the collapsed state of the section."""
+        self.set_collapsed(not self._collapsed)
+
+    def content(self) -> ttk.Frame:
+        """Return the frame holding the section content."""
+        return self._content
+
+
 def _entry(
     parent: tk.Widget,
     variable: tk.StringVar,

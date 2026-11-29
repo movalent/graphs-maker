@@ -44,17 +44,17 @@ from src.excel_reader import SheetLayout
 from src.models import SAMPLE_CHARTS
 from src.preferences import Preferences, load_preferences
 from src.ui.annotations import AnnotationMixin
-from src.ui.axis_tab import AxisTabMixin
+from src.ui.appearance_tab import AppearanceTabMixin
+from src.ui.axes_tab import AxesTabMixin
 from src.ui.base import (
     _SYNTHETIC_EVENT,
     MIN_CANVAS_WIDTH,
     MIN_WINDOW_HEIGHT,
 )
 from src.ui.data_pane import EMPTY_DATASET, DataPaneMixin
-from src.ui.general_tab import GeneralTabMixin
+from src.ui.graph_tab import GraphTabMixin
 from src.ui.sample_list import SampleListMixin
 from src.ui.shell import ShellMixin
-from src.ui.style_tab import StyleTabMixin
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -82,10 +82,10 @@ class GraphPadApp(
     ShellMixin,
     SampleListMixin,
     DataPaneMixin,
-    GeneralTabMixin,
+    GraphTabMixin,
     AnnotationMixin,
-    AxisTabMixin,
-    StyleTabMixin,
+    AxesTabMixin,
+    AppearanceTabMixin,
 ):
     """The main window, holding the controls on the left and the graph on the right.
 
@@ -181,7 +181,7 @@ class GraphPadApp(
     def _sync_scatter_panels(self) -> None:
         """Show, hide or grey out the controls that depend on the kind of graph.
 
-        The General tab has to be told where the x values are and which row names the
+        The Graph tab has to be told where the x values are and which row names the
         series, and a bar graph decides both for itself, so that block is hidden entirely
         for a bar graph. The x range on the Axis tab is the other way round: the field is
         still shown, because a block that changes shape as the graph type changes is harder
@@ -224,7 +224,7 @@ class GraphPadApp(
         """
         self.syncing = True
         try:
-            self._sync_general()
+            self._sync_graph()
             self._sync_axis()
             self._sync_style()
             self._sync_data()

@@ -190,6 +190,7 @@ class AppState:
         self.config.show_points = settings.default_show_points
         self.config.connect_points = settings.default_connect_points
         self.config.legend_position = settings.default_legend_position
+        self.config.preview_decimals = settings.preview_decimals if settings.preview_decimals is not None else DEFAULT_DECIMALS
 
     def _snapshot(self) -> _StateSnapshot:
         """Copy the editable state while retaining immutable data objects by reference."""
@@ -316,6 +317,7 @@ class AppState:
 
         """
         self.preferences = preferences
+        self.config.preview_decimals = preferences.preview_decimals
         limit = preferences.undo_history_limit
         self._undo_stack = self._undo_stack[-limit:]
         self._redo_stack = self._redo_stack[-limit:]

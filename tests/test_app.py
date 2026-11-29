@@ -118,7 +118,7 @@ def test_window_builds_and_draws(app: GraphPadApp) -> None:
     assert len(app.canvas.figure.axes) == 1
 
 
-def test_preferences_dialog_has_four_tabs_and_applies_values() -> None:
+def test_preferences_dialog_has_five_tabs_and_applies_values() -> None:
     root = tk.Tk()
     root.withdraw()
     applied: list[Preferences] = []
@@ -129,11 +129,13 @@ def test_preferences_dialog_has_four_tabs_and_applies_values() -> None:
     assert dialog._read_preferences() == Preferences()
     dialog._strings['default_chart'].set('Box plot')
     dialog._strings['default_error_bar_direction'].set('Top')
+    dialog._strings['preview_decimals'].set('4')
 
-    assert len(notebook.tabs()) == 4
+    assert len(notebook.tabs()) == 5
     assert dialog._apply_changes()
     assert applied[0].default_chart == 'box'
     assert applied[0].default_error_bar_direction == 'top'
+    assert applied[0].preview_decimals == 4
 
     dialog.window.destroy()
     root.destroy()
@@ -1352,6 +1354,36 @@ def test_the_scatter_controls_appear_only_for_a_scatter_plot(app: GraphPadApp) -
     assert app.xy_frame.winfo_manager()
 
 
+def test_scatter_only_graph_controls_hide_for_sample_graphs(blank_app: GraphPadApp) -> None:
+    _scatter(blank_app)
+    graph = _captions_in(_tab_frame(blank_app, 0))
+    assert 'Join the points with a line' in graph
+    assert 'Name each series at its rightmost point' in graph
+    assert blank_app.xy_frame.winfo_manager() == 'pack'
+
+    blank_app.state.config.chart = 'bar'
+    blank_app._sync_scatter_panels()
+    assert not blank_app.xy_frame.winfo_manager()
+
+
+def test_curve_fitting_section_starts_collapsed_and_can_toggle(app: GraphPadApp) -> None:
+    assert not app.curve_fit_frame.winfo_manager()
+
+    app.curve_fit_toggle.invoke()
+    assert app.curve_fit_frame.winfo_manager() == 'pack'
+    assert app.curve_fit_toggle.cget('text') == 'Curve Fitting ▾'
+
+    app.curve_fit_toggle.invoke()
+    assert not app.curve_fit_frame.winfo_manager()
+    assert app.curve_fit_toggle.cget('text') == 'Curve Fitting ▸'
+
+
+def test_scatter_graph_controls_are_not_in_the_appearance_tab(app: GraphPadApp) -> None:
+    appearance = _captions_in(_tab_frame(app, 1))
+    assert 'Join the points with a line' not in appearance
+    assert 'Name each series at its rightmost point' not in appearance
+
+
 def test_box_and_violin_can_be_selected_together_in_the_window(app: GraphPadApp) -> None:
     app.chart_var.set('Box + violin')
     app._update_chart()
@@ -2033,6 +2065,8 @@ def test_saving_with_transparency_clears_label_boxes_and_restores_them(
 
 
 def test_each_setting_sits_on_the_tab_it_belongs_to(app: GraphPadApp) -> None:
+    app.state.config.chart = 'scatter'
+    app._sync_scatter_panels()
     general = _captions_in(_tab_frame(app, 0))
     axis = _captions_in(_tab_frame(app, 2))
     style = _captions_in(_tab_frame(app, 1))
@@ -2045,6 +2079,8 @@ def test_each_setting_sits_on_the_tab_it_belongs_to(app: GraphPadApp) -> None:
     # How the marks are drawn is a style choice, so it moved off the Graph tab.
     assert {'Replicate points', 'Replicate spread', 'Graph orientation'} <= style
     assert not {'Replicate points', 'Replicate spread', 'Graph orientation'} & general
+    assert {'Join the points with a line', 'Name each series at its rightmost point'} <= general
+    assert not {'Join the points with a line', 'Name each series at its rightmost point'} & style
 
     # The Axes & Scale tab is split into blocks for each axis, each with its own range and font.
     # The rotation sits with the x axis, whose labels are the ones long enough to need it.
@@ -2080,7 +2116,6 @@ def test_each_setting_sits_on_the_tab_it_belongs_to(app: GraphPadApp) -> None:
 
     # The Appearance tab carries the whole drawing, in the order it is dressed in.
     assert {
-        'Join the points with a line',
         'Replicate points',
         'Replicate spread',
         'Graph orientation',
@@ -2091,9 +2126,9 @@ def test_each_setting_sits_on_the_tab_it_belongs_to(app: GraphPadApp) -> None:
         'Colour by',
         'Group samples (Prism)',
     } <= style
-    assert {'Outline', 'Hatch', 'Clear style'} <= style
+    assert not {'Outline', 'Hatch', 'Clear style'} & style
     # The graph-wide point shape is always available, while the selected-entry shape is
-    # grouped with the contextual style controls below.
+    # grouped with the contextual style controls below the sample list.
     assert 'Point type (all entries)' in style
 
     # Grouping had a tab of its own until it was left with nothing else, so it now sits at

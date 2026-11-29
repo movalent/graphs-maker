@@ -152,6 +152,8 @@ class _AppBase:
     curve_fit_equation_position_var: tk.StringVar
     curve_fit_equation_font_var: tk.StringVar
     curve_fit_equation_size_var: tk.StringVar
+    curve_fit_frame: ttk.Frame
+    curve_fit_toggle: ttk.Button
 
     # The X and primary Y axes, their shared settings, and the optional secondary Y controls.
     axis_width_var: tk.StringVar
@@ -264,6 +266,12 @@ class _AppBase:
     def _sync_from_state(self) -> None:
         """Push the state onto every widget without the widgets reading as a user edit."""
 
+    def _sync_appearance(self) -> None:
+        """Refresh the Appearance tab fields from the state."""
+
+    def _sync_axes(self) -> None:
+        """Refresh the Axes & Scale tab fields from the state."""
+
     def _refresh_list(self) -> None:
         """Rebuild the sample list from the state."""
 
@@ -367,6 +375,9 @@ class _AppBase:
     def _sync_scatter_panels(self) -> None:
         """Show, hide or grey out the controls that depend on the kind of graph."""
 
+    def _sync_visibility(self) -> None:
+        """Refresh chart- and selection-dependent visibility for the active controls."""
+
     def _sync_secondary_y_axis_availability(self) -> None:
         """Update secondary-axis controls to match the graph orientation."""
 
@@ -378,14 +389,6 @@ class _AppBase:
 
         Args:
             panel: The control panel the row is added to.
-
-        """
-
-    def _build_general_tab(self, tab: ttk.Frame) -> None:
-        """Create the tab holding what the graph as a whole looks like.
-
-        Args:
-            tab: The General tab frame.
 
         """
 
@@ -497,7 +500,7 @@ class _AppBase:
         """Return the names of the highlighted samples, in the order they are shown."""
         raise NotImplementedError
 
-    # The General tab offers the sizes of the text it shows, but the handler that applies
+    # The Graph tab offers the sizes of the text it shows, but the handler that applies
     # them is shared with the two axis blocks, so both reach for it and neither owns it.
     def _update_fonts(self, _event: object = None) -> None:
         """Apply the requested tick, legend, axis title and figure title font sizes.
@@ -518,8 +521,8 @@ class _AppBase:
     def _seed_scatter_fields(self) -> None:
         """Fill the scatter fields from the sheet, or ask when the sheet gives nothing."""
 
-    # The Plot style tab offers the boxes that join and name points, but the handlers behind
-    # them sit with the General tab, which is where those settings are stored.
+    # The Graph tab offers the boxes that join and name points, and the handlers that
+    # apply them sit with the settings they control.
     def _update_connect(self, _event: object = None) -> None:
         """Join the points of a scatter plot with a line, or draw them on their own.
 

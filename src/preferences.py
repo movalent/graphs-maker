@@ -12,6 +12,7 @@ from typing import Literal
 from src.graphpad_style import DEFAULT_PALETTE, PALETTES
 from src.models import (
     DEFAULT_CONNECT_POINTS,
+    DEFAULT_DECIMALS,
     DEFAULT_LEGEND_POSITION,
     ORIENTATIONS,
     SAMPLE_CHARTS,
@@ -53,6 +54,7 @@ class Preferences:
     last_output_dir: str = ''
     remember_last_directories: bool = True
     auto_refresh_preview: bool = True
+    preview_decimals: int | None = DEFAULT_DECIMALS
     undo_history_limit: int = 20
     show_confirmations: bool = True
 
@@ -170,6 +172,11 @@ def _validators() -> dict[str, Callable[[object], bool]]:
     def is_nonempty_text(value: object) -> bool:
         return isinstance(value, str) and bool(value.strip())
 
+    def optional_integer_between(minimum: int, maximum: int) -> Callable[[object], bool]:
+        return lambda value: value is None or (
+            isinstance(value, int) and not isinstance(value, bool) and minimum <= value <= maximum
+        )
+
     def is_jitter(value: object) -> bool:
         return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
 
@@ -196,6 +203,7 @@ def _validators() -> dict[str, Callable[[object], bool]]:
         'last_output_dir': is_text,
         'remember_last_directories': is_bool,
         'auto_refresh_preview': is_bool,
+        'preview_decimals': optional_integer_between(0, 10),
         'undo_history_limit': integer_between(1, 1000),
         'show_confirmations': is_bool,
     }

@@ -1,7 +1,7 @@
-"""The Plot style tab: how the drawing itself is dressed.
+"""The Appearance tab: how the drawing itself is dressed.
 
 This is the longest tab, because it holds every choice about the marks rather than about
-what they say: joining points, showing replicates, turning the graph, and choosing the fill,
+what they say: showing replicates, turning the graph, and choosing the fill,
 outline and colours of each sample mark. Grouping sits at the bottom of it in a block of its
 own, because it acts on the samples highlighted in the list rather than on the drawing.
 
@@ -23,7 +23,6 @@ from src.graphpad_style import (
     palette_colors,
 )
 from src.models import (
-    DEFAULT_CONNECT_POINTS,
     DEFAULT_POINT_TYPE,
     ORIENTATION_LABELS,
     ORIENTATIONS,
@@ -72,6 +71,14 @@ FIELD_BORDER = '#9a9a9a'
 class StyleTabMixin(_AppBase):
     """How the marks are drawn: their shape, their fill and the colours they carry."""
 
+    def _sync_appearance(self) -> None:
+        """Compatibility alias for the renamed Appearance tab."""
+        self._sync_style()
+
+    def _build_appearance_tab(self, panel: ttk.Frame) -> None:
+        """Compatibility alias for the renamed Appearance tab."""
+        self._build_style_panel(panel)
+
     def _sync_style(self) -> None:
         """Put the Plot style tab's fields back, showing what is really in use."""
         self._refresh_groups()
@@ -98,24 +105,14 @@ class StyleTabMixin(_AppBase):
     def _build_style_panel(self, panel: ttk.Frame) -> None:
         """Create the tab holding how the sample marks themselves are drawn.
 
-        The order is the order a graph is dressed in: the marks are joined, the replicates
-        are shown and spread out, the sample marks are oriented and styled, and the colours
+        The order is the order a graph is dressed in: the replicates are shown and spread
+        out, the sample marks are oriented and styled, and the colours
         are chosen last because they are the part most often left as they are.
 
         Args:
-            panel: The Plot style tab frame.
+            panel: The Appearance tab frame.
 
         """
-        # How the marks themselves are drawn belongs with the style of the drawing rather
-        # than with what the graph as a whole says, so these live here.
-        self.connect_var = tk.BooleanVar(value=DEFAULT_CONNECT_POINTS)
-        ttk.Checkbutton(
-            panel,
-            text='Join the points with a line',
-            variable=self.connect_var,
-            command=self._update_connect,
-        ).pack(anchor=tk.W)
-
         self.default_point_type_var = tk.StringVar(value=POINT_LABELS[DEFAULT_POINT_TYPE])
         self.default_point_type_combo = dropdown_row(
             panel,
@@ -138,16 +135,6 @@ class StyleTabMixin(_AppBase):
         ttk.Scale(panel, from_=0.0, to=JITTER_MAX, variable=self.jitter_var, command=self._update_jitter).pack(
             fill=tk.X
         )
-
-        # The legend and the series names are separate choices, so neither is switched off
-        # by turning the other on.
-        self.point_labels_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
-            panel,
-            text='Name each series at its rightmost point',
-            variable=self.point_labels_var,
-            command=self._update_point_labels,
-        ).pack(anchor=tk.W, pady=(8, 0))
 
         self.orientation_var = tk.StringVar(value=ORIENTATION_LABELS[DEFAULT_ORIENTATION])
         option_row(
@@ -214,90 +201,6 @@ class StyleTabMixin(_AppBase):
             font=('Segoe UI', 8),
             wraplength=PANEL_WIDTH - 40,
         ).pack(anchor=tk.W)
-
-        self.style_frame = ttk.Labelframe(panel, text='Selected entry style')
-        # Created but deliberately not packed, so the panel only takes up room once a
-        # sample has actually been selected and the controls mean something.
-        self.style_name = ttk.Label(self.style_frame, text='', font=('Segoe UI', 9, 'bold'))
-        self.style_name.pack(anchor=tk.W)
-
-        self.edge_var = tk.StringVar()
-        self.hatch_var = tk.StringVar(value=HATCH_LABELS[0])
-        row = ttk.Frame(self.style_frame)
-        row.pack(fill=tk.X, pady=(4, 0))
-        ttk.Label(row, text='Outline', font=('Segoe UI', 8), width=9).pack(side=tk.LEFT)
-        entry = ttk.Entry(row, textvariable=self.edge_var, width=9)
-        entry.pack(side=tk.LEFT, padx=(0, 4))
-        entry.bind('<Return>', lambda _e: self._apply_edge())
-        entry.bind('<FocusOut>', lambda _e: self._apply_edge())
-        ttk.Button(row, text='Pick', width=6, command=self._pick_edge).pack(side=tk.LEFT)
-
-        row = ttk.Frame(self.style_frame)
-        row.pack(fill=tk.X, pady=(6, 0))
-        ttk.Label(row, text='Opacity (%)', font=('Segoe UI', 8), width=9).pack(side=tk.LEFT)
-        self.alpha_var = tk.StringVar(value='100')
-        alpha_entry = ttk.Spinbox(row, textvariable=self.alpha_var, from_=0, to=100, increment=5, width=7)
-        alpha_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        alpha_entry.bind('<Return>', lambda _e: self._apply_alpha())
-        alpha_entry.bind('<FocusOut>', lambda _e: self._apply_alpha())
-
-        row = ttk.Frame(self.style_frame)
-        row.pack(fill=tk.X, pady=(6, 0))
-        ttk.Label(row, text='Hatch', font=('Segoe UI', 8), width=9).pack(side=tk.LEFT)
-        combo = ttk.Combobox(row, textvariable=self.hatch_var, values=HATCH_LABELS, state='readonly', width=10)
-        combo.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        combo.bind('<<ComboboxSelected>>', lambda _e: self._apply_hatch())
-
-        self.bar_point_type_frame = ttk.Frame(self.style_frame)
-        self.point_type_var = tk.StringVar(value=POINT_LABELS[DEFAULT_POINT_TYPE])
-        self.bar_point_type_combo = dropdown_row(
-            self.bar_point_type_frame,
-            'Point type',
-            self.point_type_var,
-            POINT_TYPE_CHOICES,
-            self._update_point_type,
-        )
-
-        # A scatter series is drawn as points, so connecting them and naming them are
-        # per series decisions that a bar never has to make. They are packed only for a
-        # scatter plot, where the list holds series rather than samples.
-        self.series_style_frame = ttk.Frame(self.style_frame)
-        ttk.Label(
-            self.series_style_frame,
-            text='For the series highlighted in the list above.',
-            font=('Segoe UI', 8),
-        ).pack(anchor=tk.W, pady=(8, 0))
-        self.connect_series_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
-            self.series_style_frame,
-            text='Connect the points with a line',
-            variable=self.connect_series_var,
-            command=self._apply_series_style,
-        ).pack(anchor=tk.W)
-        self.label_series_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
-            self.series_style_frame,
-            text='Name it at its rightmost point',
-            variable=self.label_series_var,
-            command=self._apply_series_style,
-        ).pack(anchor=tk.W)
-        self.point_type_combo = dropdown_row(
-            self.series_style_frame,
-            'Point type for this series',
-            self.point_type_var,
-            POINT_TYPE_CHOICES,
-            self._update_point_type,
-        )
-        ttk.Label(
-            self.series_style_frame,
-            text='Naming one series switches the labels on. The Scatter tab names them all.',
-            font=('Segoe UI', 8),
-            wraplength=PANEL_WIDTH - 40,
-        ).pack(anchor=tk.W, pady=(2, 0))
-
-        buttons = ttk.Frame(self.style_frame)
-        buttons.pack(fill=tk.X, pady=(8, 0))
-        ttk.Button(buttons, text='Clear style', command=self._clear_style).pack(side=tk.LEFT)
 
         # Grouping goes last: it acts on the samples highlighted in the list above rather than
         # on the drawing, so it reads as the last thing done rather than one of the settings.
@@ -877,3 +780,6 @@ class StyleTabMixin(_AppBase):
                 self.state.set_color(name, chosen[1])
             self._refresh_list()
             self.redraw()
+
+
+AppearanceTabMixin = StyleTabMixin

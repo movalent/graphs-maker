@@ -36,7 +36,7 @@ from src.models import (
 )
 from src.ui.base import PANEL_WIDTH, _AppBase
 from src.ui.fields import chosen_size, chosen_value, optional_number, optional_size, shown_number
-from src.ui.general_tab import FONT_CHOICES
+from src.ui.graph_tab import FONT_CHOICES
 from src.ui.widgets import bind_wheel, dropdown_row, number_row, option_row, pair_row, section
 
 # How an axis may be scaled. A log axis cannot start at or cross zero, so it is offered on
@@ -58,6 +58,29 @@ def _positive_length(text: str, previous: float) -> float:
 
 class AxisTabMixin(_AppBase):
     """The names, scales, ranges and fonts of the graph axes."""
+
+    def _sync_axes(self) -> None:
+        """Compatibility alias for the renamed Axes & Scale tab."""
+        self._sync_axis()
+
+    def _build_axes_tab(self, tab: ttk.Frame) -> None:
+        """Compatibility alias for the renamed Axes & Scale tab."""
+        self._build_axis_tab(tab)
+
+    def _sync_visibility(self) -> None:
+        """Keep chart-dependent axis controls aligned with the selected graph type."""
+        scatter = self.state.config.chart == 'scatter'
+        for field in (
+            self.x_max_entry,
+            self.x_step_entry,
+            self.x_axis_type_combo,
+            self.x_title_entry,
+            self.x_break_low_entry,
+            self.x_break_high_entry,
+        ):
+            field.configure(state='normal' if scatter else 'disabled')
+        self._sync_x_axis_controls()
+        self._sync_secondary_y_axis_availability()
 
     def _sync_axis(self) -> None:
         """Put the two axis blocks back, showing the settings that are really in use."""
@@ -81,6 +104,7 @@ class AxisTabMixin(_AppBase):
         self.x_time_step_var.set(str(config.x_time_step))
         self.x_time_unit_var.set(TIME_AXIS_UNIT_LABELS[config.x_time_unit])
         self._sync_x_axis_controls()
+        AxisTabMixin._sync_visibility(self)
         self._set_axis_break_fields(config.x_axis_break, self.x_break_low_var, self.x_break_high_var)
         self._set_axis_break_fields(config.y_axis_break, self.y_break_low_var, self.y_break_high_var)
         self.x_axis_length_var.set(f'{config.x_axis_length_cm:g}')
@@ -702,6 +726,7 @@ class AxisTabMixin(_AppBase):
         self._body_canvas.configure(scrollregion=self._body_canvas.bbox('all'))
         self._body_canvas.yview_moveto(scroll_position)
 
+
     def _reference_color_button(self, parent: tk.Widget, index: int, color: str) -> tk.Button:
         """Add a color swatch button for one reference line."""
         row = ttk.Frame(parent)
@@ -1205,3 +1230,6 @@ class AxisTabMixin(_AppBase):
         """Apply the chosen value axis scale."""
         self.state.config.log_axis = self.log_var.get() == 'Log'
         self.redraw()
+
+
+AxesTabMixin = AxisTabMixin

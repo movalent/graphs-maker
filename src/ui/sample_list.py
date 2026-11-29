@@ -12,8 +12,9 @@ from collections.abc import Sequence
 from tkinter import ttk
 
 from src.app_state import FALLBACK_COLOR, HATCH_LABELS, HATCH_PATTERNS, normalize_hex
-from src.models import POINT_LABELS
+from src.models import DEFAULT_POINT_TYPE, POINT_LABELS, POINT_TYPES
 from src.ui.base import _AppBase
+from src.ui.widgets import dropdown_row
 
 # Height reserved for the sticky sample block: the caption, a scrollable set of rows and
 # the arrow buttons. The list itself scrolls inside it, so the block never changes size.
@@ -74,11 +75,94 @@ class SampleListMixin(_AppBase):
         list_scroll.pack(side=tk.LEFT, fill=tk.Y)
         self.listbox.configure(yscrollcommand=list_scroll.set)
         self.listbox.bind('<<TreeviewSelect>>', self._on_row_selected)
+        self._build_selected_style_panel(panel)
         self._refresh_list()
         buttons = ttk.Frame(row)
         buttons.pack(side=tk.LEFT, fill=tk.Y)
         ttk.Button(buttons, text='▲', width=3, command=lambda: self._move_selected(-1)).pack(pady=1)
         ttk.Button(buttons, text='▼', width=3, command=lambda: self._move_selected(1)).pack(pady=1)
+
+    def _build_selected_style_panel(self, panel: ttk.Frame) -> None:
+        """Create the style controls that act on the highlighted entries below the sample list."""
+        self.style_frame = ttk.Labelframe(panel, text='Selected entry style')
+        self.style_frame.pack_forget()
+        self.style_name = ttk.Label(self.style_frame, text='', font=('Segoe UI', 9, 'bold'))
+        self.style_name.pack(anchor=tk.W)
+
+        self.edge_var = tk.StringVar()
+        self.hatch_var = tk.StringVar(value=HATCH_LABELS[0])
+        row = ttk.Frame(self.style_frame)
+        row.pack(fill=tk.X, pady=(4, 0))
+        ttk.Label(row, text='Outline', font=('Segoe UI', 8), width=9).pack(side=tk.LEFT)
+        entry = ttk.Entry(row, textvariable=self.edge_var, width=9)
+        entry.pack(side=tk.LEFT, padx=(0, 4))
+        entry.bind('<Return>', lambda _e: self._apply_edge())
+        entry.bind('<FocusOut>', lambda _e: self._apply_edge())
+        ttk.Button(row, text='Pick', width=6, command=self._pick_edge).pack(side=tk.LEFT)
+
+        row = ttk.Frame(self.style_frame)
+        row.pack(fill=tk.X, pady=(6, 0))
+        ttk.Label(row, text='Opacity (%)', font=('Segoe UI', 8), width=9).pack(side=tk.LEFT)
+        self.alpha_var = tk.StringVar(value='100')
+        alpha_entry = ttk.Spinbox(row, textvariable=self.alpha_var, from_=0, to=100, increment=5, width=7)
+        alpha_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        alpha_entry.bind('<Return>', lambda _e: self._apply_alpha())
+        alpha_entry.bind('<FocusOut>', lambda _e: self._apply_alpha())
+
+        row = ttk.Frame(self.style_frame)
+        row.pack(fill=tk.X, pady=(6, 0))
+        ttk.Label(row, text='Hatch', font=('Segoe UI', 8), width=9).pack(side=tk.LEFT)
+        combo = ttk.Combobox(row, textvariable=self.hatch_var, values=HATCH_LABELS, state='readonly', width=10)
+        combo.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        combo.bind('<<ComboboxSelected>>', lambda _e: self._apply_hatch())
+
+        self.bar_point_type_frame = ttk.Frame(self.style_frame)
+        self.point_type_var = tk.StringVar(value=POINT_LABELS[DEFAULT_POINT_TYPE])
+        self.bar_point_type_combo = dropdown_row(
+            self.bar_point_type_frame,
+            'Point type',
+            self.point_type_var,
+            tuple(POINT_LABELS[one] for one in POINT_TYPES),
+            self._update_point_type,
+        )
+
+        self.series_style_frame = ttk.Frame(self.style_frame)
+        ttk.Label(
+            self.series_style_frame,
+            text='For the series highlighted in the list above.',
+            font=('Segoe UI', 8),
+        ).pack(anchor=tk.W, pady=(8, 0))
+        self.connect_series_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            self.series_style_frame,
+            text='Connect the points with a line',
+            variable=self.connect_series_var,
+            command=self._apply_series_style,
+        ).pack(anchor=tk.W)
+        self.label_series_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            self.series_style_frame,
+            text='Name it at its rightmost point',
+            variable=self.label_series_var,
+            command=self._apply_series_style,
+        ).pack(anchor=tk.W)
+        self.point_type_combo = dropdown_row(
+            self.series_style_frame,
+            'Point type for this series',
+            self.point_type_var,
+            tuple(POINT_LABELS[one] for one in POINT_TYPES),
+            self._update_point_type,
+        )
+        ttk.Label(
+            self.series_style_frame,
+            text='Naming one series switches the labels on. The Scatter tab names them all.',
+            font=('Segoe UI', 8),
+            wraplength=300,
+        ).pack(anchor=tk.W, pady=(2, 0))
+
+        buttons = ttk.Frame(self.style_frame)
+        buttons.pack(fill=tk.X, pady=(8, 0))
+        ttk.Button(buttons, text='Clear style', command=self._clear_style).pack(side=tk.LEFT)
     def _row_id(self, index: int) -> str:
         """Return the Treeview item id used for the row at ``index``.
 
@@ -227,6 +311,33 @@ class SampleListMixin(_AppBase):
             self._show_selected_color()
             self._show_selected_style()
         self.redraw()
+    def _sync_visibility(self) -> None:
+        """Hide the style block unless a sample or series is actually highlighted."""
+        names = self._selected_samples()
+        if not names:
+            if self.style_frame.winfo_manager():
+                self.style_frame.pack_forget()
+            if self.series_style_frame.winfo_manager():
+                self.series_style_frame.pack_forget()
+            if self.bar_point_type_frame.winfo_manager():
+                self.bar_point_type_frame.pack_forget()
+            return
+
+        if not self.style_frame.winfo_manager():
+            self.style_frame.pack(fill=tk.X, pady=(8, 0))
+
+        scatter = self.state.config.chart == 'scatter'
+        if scatter:
+            if not self.series_style_frame.winfo_manager():
+                self.series_style_frame.pack(fill=tk.X)
+            if self.bar_point_type_frame.winfo_manager():
+                self.bar_point_type_frame.pack_forget()
+        else:
+            if self.series_style_frame.winfo_manager():
+                self.series_style_frame.pack_forget()
+            if not self.bar_point_type_frame.winfo_manager():
+                self.bar_point_type_frame.pack(fill=tk.X)
+
     def _on_row_selected(self, _event: object = None) -> None:
         """Refresh the panels for the samples that are now highlighted."""
         self._show_selected_style()
@@ -266,21 +377,12 @@ class SampleListMixin(_AppBase):
         """Fill the style panel with the settings of the highlighted samples."""
         names = self._selected_samples()
         self.style_name.configure(text=self._selection_caption())
-        if not self.style_frame.winfo_manager():
-            self.style_frame.pack(fill=tk.X, pady=(8, 0))
+        self._sync_visibility()
         # The per series controls act on whatever is highlighted, so they are packed only
         # when something is. Packed with an empty selection they were live but did
         # nothing: a click toggled the box and left the graph unchanged, which reads as a
         # broken control rather than as a missing selection.
         scatter = self.state.config.chart == 'scatter' and bool(names)
-        if scatter and not self.series_style_frame.winfo_manager():
-            self.series_style_frame.pack(fill=tk.X)
-        elif not scatter and self.series_style_frame.winfo_manager():
-            self.series_style_frame.pack_forget()
-        if not scatter and names and not self.bar_point_type_frame.winfo_manager():
-            self.bar_point_type_frame.pack(fill=tk.X)
-        elif (scatter or not names) and self.bar_point_type_frame.winfo_manager():
-            self.bar_point_type_frame.pack_forget()
         if not names:
             # The boxes are put back to off as well, so a panel can never be left showing
             # a tick that the graph does not agree with.
