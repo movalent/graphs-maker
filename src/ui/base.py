@@ -212,7 +212,6 @@ class _AppBase:
     orientation_var: tk.StringVar
     error_var: tk.StringVar
     bar_width_var: tk.StringVar
-    bar_hatch_var: tk.StringVar
     default_point_type_var: tk.StringVar
     default_point_type_combo: ttk.Combobox
     point_type_var: tk.StringVar

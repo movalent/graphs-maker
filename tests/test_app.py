@@ -1289,13 +1289,13 @@ def test_clicking_the_palette_swatch_still_opens_the_menu(app: GraphPadApp) -> N
 
 
 def test_the_graph_type_and_orientation_are_offered(app: GraphPadApp) -> None:
-    """The kind of graph is a statement about the whole graph; the turn of it is a style one."""
+    """The kind of graph and the turn of it are both statements about the whole graph."""
     general = _captions_in(_tab_frame(app, 0))
     style = _captions_in(_tab_frame(app, 1))
     assert 'Graph type' in general
     assert 'Graph type' not in style
-    assert 'Graph orientation' in style
-    assert 'Graph orientation' not in general
+    assert 'Graph orientation' in general
+    assert 'Graph orientation' not in style
     # The window opens on the default for each, which must be a real member of its own list.
     assert app.chart_var.get() == CHART_LABELS[CHART_KINDS[0]]
     assert app.orientation_var.get() == ORIENTATION_LABELS[ORIENTATIONS[0]]
@@ -1309,7 +1309,7 @@ def test_the_inverted_orientation_is_not_offered(app: GraphPadApp) -> None:
     """
     offered = {
         str(value)
-        for control in _comboboxes_in(_tab_frame(app, 1))
+        for control in _comboboxes_in(_tab_frame(app, 0))
         for value in control.cget('values')
     }
     assert ORIENTATION_LABELS['inverted'] not in offered
@@ -2076,9 +2076,10 @@ def test_each_setting_sits_on_the_tab_it_belongs_to(app: GraphPadApp) -> None:
     assert 'Show legend' in general
     assert {'Legend font type', 'Legend text size', 'Legend position'} <= general
     assert 'Graph type' in general
-    # How the marks are drawn is a style choice, so it moved off the Graph tab.
-    assert {'Replicate points', 'Replicate spread', 'Graph orientation'} <= style
-    assert not {'Replicate points', 'Replicate spread', 'Graph orientation'} & general
+    assert 'Graph orientation' in general
+    # How the marks are drawn is a style choice, so it lives on the Appearance tab.
+    assert {'Replicate points', 'Replicate spread'} <= style
+    assert not {'Replicate points', 'Replicate spread'} & general
     assert {'Join the points with a line', 'Name each series at its rightmost point'} <= general
     assert not {'Join the points with a line', 'Name each series at its rightmost point'} & style
 
@@ -2118,10 +2119,8 @@ def test_each_setting_sits_on_the_tab_it_belongs_to(app: GraphPadApp) -> None:
     assert {
         'Replicate points',
         'Replicate spread',
-        'Graph orientation',
         'Error bars',
         'Outline width',
-        'Fill hatch',
         'Colour palette',
         'Colour by',
         'Group samples (Prism)',

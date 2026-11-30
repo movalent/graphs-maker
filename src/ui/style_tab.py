@@ -75,6 +75,14 @@ class StyleTabMixin(_AppBase):
         """Compatibility alias for the renamed Appearance tab."""
         self._sync_style()
 
+    def _sync_visibility(self) -> None:
+        """Show bar-only controls (error bars, outline width, grouped layout) for bar-like charts."""
+        is_scatter = self.state.config.chart == 'scatter'
+        if is_scatter and self.bar_only_frame.winfo_manager():
+            self.bar_only_frame.pack_forget()
+        elif not is_scatter and not self.bar_only_frame.winfo_manager():
+            self.bar_only_frame.pack(fill=tk.X)
+
     def _build_appearance_tab(self, panel: ttk.Frame) -> None:
         """Compatibility alias for the renamed Appearance tab."""
         self._build_style_panel(panel)
@@ -88,7 +96,6 @@ class StyleTabMixin(_AppBase):
         self.color_by_var.set(config.color_by.title())
         self.palette_key_var.set(config.palette)
         self._show_palette_swatch(config.palette)
-        self.orientation_var.set(ORIENTATION_LABELS[config.orientation])
         self.grouped_var.set(config.grouped_layout)
         self.points_var.set(config.show_points)
         self.default_point_type_var.set(POINT_LABELS[config.point_type])
@@ -101,6 +108,7 @@ class StyleTabMixin(_AppBase):
         # The thickness field shows the value in use, so an untouched field is never read as
         # a request to fix the line at the default the graph already uses.
         self.bar_width_var.set(f'{self.state.line_width_of("bar"):g}')
+        StyleTabMixin._sync_visibility(self)
 
     def _build_style_panel(self, panel: ttk.Frame) -> None:
         """Create the tab holding how the sample marks themselves are drawn.
@@ -136,22 +144,20 @@ class StyleTabMixin(_AppBase):
             fill=tk.X
         )
 
-        self.orientation_var = tk.StringVar(value=ORIENTATION_LABELS[DEFAULT_ORIENTATION])
-        option_row(
-            panel,
-            ('Graph orientation', self.orientation_var, ORIENTATION_CHOICES, self._update_orientation),
-            (None, None, (), None),
-        )
+        # Bar/box/violin-only controls: error bars, outline width, and grouped layout.
+        # These are packed into a frame so they can be hidden for scatter plots.
+        self.bar_only_frame = ttk.Frame(panel)
+        self.bar_only_frame.pack(fill=tk.X)
 
         self.error_var = tk.StringVar(value='SD')
         option_row(
-            panel,
+            self.bar_only_frame,
             ('Error bars', self.error_var, ('SD', 'SEM', 'None'), self._update_error),
             (None, None, (), None),
         )
         self.error_direction_var = tk.StringVar(value='Both')
         option_row(
-            panel,
+            self.bar_only_frame,
             (
                 'Error bar direction',
                 self.error_direction_var,
@@ -161,14 +167,13 @@ class StyleTabMixin(_AppBase):
             (None, None, (), None),
         )
 
-        # The outline width applies to the sample marks as a whole. Fill and hatch remain
-        # per sample because two marks may carry different styles.
+        # The outline width applies to the sample marks as a whole. Fill and hatch are per
+        # sample and live in the selected-entry style block below the sample list.
         self.bar_width_var = tk.StringVar()
-        self.bar_hatch_var = tk.StringVar(value=HATCH_LABELS[0])
-        pair_row(
-            panel,
+        option_row(
+            self.bar_only_frame,
             ('Outline width', self.bar_width_var, (), self._update_line_width),
-            ('Fill hatch', self.bar_hatch_var, HATCH_LABELS, None),
+            (None, None, (), None),
         )
 
         # The palette sits next to "Colour by" because both decide how the sample marks are coloured.
@@ -188,15 +193,16 @@ class StyleTabMixin(_AppBase):
 
         # The layout is a statement about how the samples sit next to one another rather
         # than about any one of them, so it belongs with the drawing rather than on General.
+        # It is packed into the bar-only frame so it hides for scatter plots.
         self.grouped_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(
-            panel,
+            self.bar_only_frame,
             text='Group samples (Prism)',
             variable=self.grouped_var,
             command=self._update_grouped,
         ).pack(anchor=tk.W, pady=(8, 0))
         ttk.Label(
-            panel,
+            self.bar_only_frame,
             text='Leaves the wider Prism gap between groups and names each group once.',
             font=('Segoe UI', 8),
             wraplength=PANEL_WIDTH - 40,

@@ -26,6 +26,7 @@ from src.models import (
     DEFAULT_X_DIRECTION,
     LEGEND_LABELS,
     LEGEND_POSITIONS,
+    ORIENTATION_LABELS,
     SAMPLE_CHARTS,
     TITLE_LABELS,
     TITLE_POSITIONS,
@@ -35,6 +36,7 @@ from src.models import (
 from src.ui.base import _SYNTHETIC_EVENT, PANEL_WIDTH, _AppBase
 from src.ui.fields import label_to, optional_size
 from src.ui.widgets import number_row, option_row, pair_row, section
+from src.ui.style_tab import DEFAULT_ORIENTATION, ORIENTATION_CHOICES, StyleTabMixin
 
 # The font families offered wherever a font type can be picked. They are the faces that
 # ship with Windows and are therefore already installed, plus the two matplotlib fallbacks
@@ -90,6 +92,7 @@ class GraphTabMixin(_AppBase):
         self.legend_position_var.set(LEGEND_LABELS[config.legend_position])
         self.chart_combo.configure(values=tuple(CHART_LABELS[kind] for kind in self.available_chart_kinds))
         self.chart_var.set(CHART_LABELS[config.chart])
+        self.orientation_var.set(ORIENTATION_LABELS[config.orientation])
         self.connect_var.set(config.connect_points)
         self.point_labels_var.set(config.point_labels)
         self.curve_fit_enabled_var.set(config.curve_fit_enabled)
@@ -106,6 +109,7 @@ class GraphTabMixin(_AppBase):
         # has to be brought into step with the chart field that was just set.
         self._sync_scatter_panels()
         GraphTabMixin._sync_visibility(self)
+        StyleTabMixin._sync_visibility(self)
 
     def _build_graph_tab(self, tab: ttk.Frame) -> None:
         """Create the tab holding what the graph as a whole looks like.
@@ -146,6 +150,15 @@ class GraphTabMixin(_AppBase):
         if not isinstance(chart_combo, ttk.Combobox):
             raise RuntimeError('The Graph type control was not created as a dropdown.')
         self.chart_combo = chart_combo
+
+        # Orientation belongs with the graph type: it is a statement about the whole graph,
+        # not about how the marks are dressed.
+        self.orientation_var = tk.StringVar(value=ORIENTATION_LABELS[DEFAULT_ORIENTATION])
+        option_row(
+            tab,
+            ('Graph orientation', self.orientation_var, ORIENTATION_CHOICES, self._update_orientation),
+            (None, None, (), None),
+        )
 
         # A scatter plot needs to be told where its x values are and which row names the
         # series, which a bar graph never does, so this block only appears for one.
@@ -443,6 +456,7 @@ class GraphTabMixin(_AppBase):
         self.state.config.chart = chosen
         self._sync_scatter_panels()
         GraphTabMixin._sync_visibility(self)
+        StyleTabMixin._sync_visibility(self)
         if chosen == 'scatter':
             self.sheet.set_mode('x_and_y')
             self._seed_scatter_fields()
