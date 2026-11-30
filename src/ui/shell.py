@@ -182,10 +182,9 @@ class ShellMixin(_AppBase):
         # Sample list above the fixed header
         self._build_sample_list(panel)
 
-        # Fixed header: colour row + notebook tabs (these never scroll)
+        # Fixed header: notebook tabs (these never scroll)
         header = ttk.Frame(panel)
         header.pack(side=tk.TOP, fill=tk.X)
-        self._build_color_row(header)
 
         # Scrollable body holds only the active tab's content
         body = ttk.Frame(panel)

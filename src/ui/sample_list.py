@@ -89,6 +89,10 @@ class SampleListMixin(_AppBase):
         self.style_name = ttk.Label(self.style_frame, text='', font=('Segoe UI', 9, 'bold'))
         self.style_name.pack(anchor=tk.W)
 
+        # The fill colour row sits at the top of the selected-entry block, so it only
+        # appears once a sample or series is highlighted.
+        self._build_color_row(self.style_frame)
+
         self.edge_var = tk.StringVar()
         self.hatch_var = tk.StringVar(value=HATCH_LABELS[0])
         row = ttk.Frame(self.style_frame)
