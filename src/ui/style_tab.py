@@ -34,7 +34,7 @@ from src.models import (
 )
 from src.ui.base import _SYNTHETIC_EVENT, PANEL_WIDTH, _AppBase
 from src.ui.fields import label_to, optional_number
-from src.ui.widgets import SWATCH_HEIGHT, draw_swatch, dropdown_row, option_row, pair_row, section, swatch
+from src.ui.widgets import SWATCH_HEIGHT, draw_swatch, dropdown_row, option_row, section, swatch
 
 JITTER_MAX = 0.6
 # The orientations offered in the window. The ``inverted`` layout is still drawn by the

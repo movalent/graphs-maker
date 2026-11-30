@@ -50,7 +50,6 @@ from src.sheet_view import Role, SheetView
 from src.ui.base import (
     _SYNTHETIC_EVENT,
     NO_FILE,
-    PANEL_WIDTH,
     _AppBase,
 )
 from src.ui.fields import (
@@ -926,7 +925,7 @@ class DataPaneMixin(_AppBase):
         self.sheet.set_decimals(chosen)
 
     def _build_preview_tab(self, tab: ttk.Frame) -> None:
-        """Deprecated: the Data preview tab was removed from the panel.
+        """Do nothing: the Data preview tab was removed from the panel.
 
         Decimal places now live in File → Preferences → Data. This method is kept
         only as a no-op so any lingering caller does not raise.

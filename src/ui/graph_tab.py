@@ -35,8 +35,8 @@ from src.models import (
 )
 from src.ui.base import _SYNTHETIC_EVENT, PANEL_WIDTH, _AppBase
 from src.ui.fields import label_to, optional_size
+from src.ui.style_tab import DEFAULT_ORIENTATION, ORIENTATION_CHOICES
 from src.ui.widgets import number_row, option_row, pair_row, section
-from src.ui.style_tab import DEFAULT_ORIENTATION, ORIENTATION_CHOICES, StyleTabMixin
 
 # The font families offered wherever a font type can be picked. They are the faces that
 # ship with Windows and are therefore already installed, plus the two matplotlib fallbacks
@@ -74,10 +74,9 @@ class GraphTabMixin(_AppBase):
             self.xy_frame.pack(fill=tk.X)
         elif not is_scatter and self.xy_frame.winfo_manager():
             self.xy_frame.pack_forget()
-        if hasattr(self, 'curve_fit_frame'):
-            if not is_scatter and self.curve_fit_frame.winfo_manager():
-                self.curve_fit_frame.pack_forget()
-                self.curve_fit_toggle.configure(text='Curve Fitting ▸')
+        if hasattr(self, 'curve_fit_frame') and not is_scatter and self.curve_fit_frame.winfo_manager():
+            self.curve_fit_frame.pack_forget()
+            self.curve_fit_toggle.configure(text='Curve Fitting ▸')
 
     def _sync_graph(self) -> None:
         """Put the Graph tab's fields back, showing the settings that are really in use."""
@@ -108,8 +107,7 @@ class GraphTabMixin(_AppBase):
         # The scatter block is shown, hidden or greyed according to the kind of graph, so it
         # has to be brought into step with the chart field that was just set.
         self._sync_scatter_panels()
-        GraphTabMixin._sync_visibility(self)
-        StyleTabMixin._sync_visibility(self)
+        self._sync_visibility()
 
     def _build_graph_tab(self, tab: ttk.Frame) -> None:
         """Create the tab holding what the graph as a whole looks like.
@@ -455,8 +453,7 @@ class GraphTabMixin(_AppBase):
         self.chart_var.set(CHART_LABELS[chosen])
         self.state.config.chart = chosen
         self._sync_scatter_panels()
-        GraphTabMixin._sync_visibility(self)
-        StyleTabMixin._sync_visibility(self)
+        self._sync_visibility()
         if chosen == 'scatter':
             self.sheet.set_mode('x_and_y')
             self._seed_scatter_fields()

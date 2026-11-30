@@ -461,9 +461,11 @@ class ShellMixin(_AppBase):
         from src.ui.axes_tab import AxesTabMixin
         from src.ui.graph_tab import GraphTabMixin
         from src.ui.sample_list import SampleListMixin
+        from src.ui.style_tab import StyleTabMixin
 
         SampleListMixin._sync_visibility(self)
         GraphTabMixin._sync_visibility(self)
+        StyleTabMixin._sync_visibility(self)
         AxesTabMixin._sync_visibility(self)
 
     def _switch_tab(self, tab_name: str) -> None:
