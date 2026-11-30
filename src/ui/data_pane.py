@@ -62,7 +62,6 @@ from src.ui.fields import (
     x_position,
     x_text,
 )
-from src.ui.widgets import number_row
 
 # The modifiers that make a click add to the selection rather than replace it, matching the
 # Ctrl and Shift that the sample list itself uses. The names are matplotlib's own, taken
@@ -927,37 +926,12 @@ class DataPaneMixin(_AppBase):
         self.sheet.set_decimals(chosen)
 
     def _build_preview_tab(self, tab: ttk.Frame) -> None:
-        """Create the tab holding how the data preview under the graph reads.
+        """Deprecated: the Data preview tab was removed from the panel.
 
-        The setting lives in a tab of its own rather than beside the graph controls because
-        it changes nothing that is drawn: it decides how many digits the preview prints, so
-        putting it with the options that alter the graph would imply it alters one.
-
-        Args:
-            tab: The Data preview tab frame.
-
+        Decimal places now live in File → Preferences → Data. This method is kept
+        only as a no-op so any lingering caller does not raise.
         """
-        ttk.Label(
-            tab,
-            text='How the data preview under the graph shows the values it reads.',
-            font=('Segoe UI', 8),
-            wraplength=PANEL_WIDTH - 40,
-        ).pack(anchor=tk.W, pady=(0, 4))
-        self.decimals_var = tk.StringVar()
-        number_row(tab, 'Decimal places', self.decimals_var, self._update_preview_decimals)
-        ttk.Label(
-            tab,
-            text='Leave the field empty to show every value exactly as the sheet holds it.',
-            font=('Segoe UI', 8),
-            wraplength=PANEL_WIDTH - 40,
-        ).pack(anchor=tk.W, pady=(2, 0))
-        ttk.Label(
-            tab,
-            text='This changes the preview only. The graph is always drawn from the values '
-            'as they are.',
-            font=('Segoe UI', 8),
-            wraplength=PANEL_WIDTH - 40,
-        ).pack(anchor=tk.W, pady=(10, 0))
+
     def _update_preview_decimals(self, _event: object = None) -> None:
         """Round what the data preview prints, or show the sheet exactly when empty.
 
