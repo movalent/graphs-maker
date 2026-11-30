@@ -37,7 +37,7 @@ from src.models import (
 from src.ui.base import PANEL_WIDTH, _AppBase
 from src.ui.fields import chosen_size, chosen_value, optional_number, optional_size, shown_number
 from src.ui.graph_tab import FONT_CHOICES
-from src.ui.widgets import bind_wheel, dropdown_row, number_row, option_row, pair_row, section
+from src.ui.widgets import CollapsibleFrame, bind_wheel, dropdown_row, number_row, option_row, pair_row, section
 
 # How an axis may be scaled. A log axis cannot start at or cross zero, so it is offered on
 # both axes the same way rather than being restricted to the value axis.
@@ -180,14 +180,15 @@ class AxisTabMixin(_AppBase):
         self._build_x_axis(section(tab, 'X axis'))
         self._build_y_axis(section(tab, 'Y axis'))
         self._build_secondary_y_axis(tab)
-        self.reference_lines_frame = section(tab, 'Reference lines')
+        self.reference_lines_frame = CollapsibleFrame(tab, 'Reference lines', collapsed=True)
+        self.reference_lines_frame.pack(fill=tk.X, pady=(10, 0))
         ttk.Button(
-            self.reference_lines_frame,
+            self.reference_lines_frame.content(),
             text='Add horizontal line',
             command=lambda: self._add_reference_line('horizontal'),
         ).pack(fill=tk.X)
         ttk.Button(
-            self.reference_lines_frame,
+            self.reference_lines_frame.content(),
             text='Add vertical line',
             command=lambda: self._add_reference_line('vertical'),
         ).pack(fill=tk.X, pady=(4, 0))
@@ -671,13 +672,14 @@ class AxisTabMixin(_AppBase):
     def _sync_reference_lines(self) -> None:
         """Rebuild the reference-line controls to show the current line settings."""
         scroll_position = self._body_canvas.yview()[0]
-        for child in self.reference_lines_frame.winfo_children()[2:]:
+        content = self.reference_lines_frame.content()
+        for child in content.winfo_children()[2:]:
             child.destroy()
         self.reference_color_buttons = {}
         self.reference_alpha_vars = {}
         for index, line in enumerate(self.state.config.reference_lines):
             box = ttk.LabelFrame(
-                self.reference_lines_frame,
+                content,
                 text=f'{line.orientation.capitalize()} line {index + 1}',
                 padding=5,
             )
@@ -720,7 +722,8 @@ class AxisTabMixin(_AppBase):
             ).pack(side=tk.LEFT, padx=(5, 0))
             self._reference_color_button(box, index, line.color)
             self._reference_alpha_row(box, index, line.alpha)
-        bind_wheel(self.reference_lines_frame, self._on_body_wheel)
+        bind_wheel(content, self._on_body_wheel)
+        content.update_idletasks()
         self.reference_lines_frame.update_idletasks()
         self._body_inner.update_idletasks()
         self._body_canvas.configure(scrollregion=self._body_canvas.bbox('all'))

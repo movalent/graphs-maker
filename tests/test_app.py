@@ -1789,18 +1789,19 @@ def test_the_thickness_fields_start_at_the_prism_value(app: GraphPadApp) -> None
 
 
 def test_axis_panel_can_add_and_remove_reference_lines(app: GraphPadApp) -> None:
-    buttons = app.reference_lines_frame.winfo_children()[:2]
+    content = app.reference_lines_frame.content()
+    buttons = content.winfo_children()[:2]
     assert [button.cget('text') for button in buttons] == ['Add horizontal line', 'Add vertical line']
     app._add_reference_line('horizontal')
     app._add_reference_line('vertical')
-    line_types = _comboboxes_in(app.reference_lines_frame)
+    line_types = _comboboxes_in(content)
     assert [tuple(combo.cget('values')) for combo in line_types] == [
         ('Solid', 'Dashed', 'Dotted', 'Dash-dot'),
         ('Solid', 'Dashed', 'Dotted', 'Dash-dot'),
     ]
     assert [line.orientation for line in app.state.config.reference_lines] == ['horizontal', 'vertical']
     assert [line.linestyle for line in app.state.config.reference_lines] == ['--', '--']
-    assert len(app.reference_lines_frame.winfo_children()) == 4
+    assert len(content.winfo_children()) == 4
     app._update_reference_alpha(0, tk.StringVar(value='40'))
     app._update_reference_position(0, tk.StringVar(value='3.5'))
     app._update_reference_style(0, tk.StringVar(value='Dotted'))
@@ -1821,7 +1822,7 @@ def test_new_reference_line_controls_keep_the_mouse_wheel_scroll_binding(app: Gr
     app._sync_reference_lines()
     app.root.update()
 
-    line_type = _comboboxes_in(app.reference_lines_frame)[0]
+    line_type = _comboboxes_in(app.reference_lines_frame.content())[0]
     assert line_type.bind('<MouseWheel>')
     before = app._body_canvas.yview()[0]
     line_type.event_generate('<MouseWheel>', delta=-120)
