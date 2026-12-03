@@ -378,12 +378,9 @@ def test_the_label_column_cannot_be_plotted() -> None:
         read_dataset(INPUT_FILE, columns=(0, 1))
 
 
-SCATTER_FILE = Path(__file__).resolve().parents[1] / 'input' / 'Conc_scatter_26-09-27.xlsx'
-
-
-def test_grouped_xy_sheet_is_recognised_as_a_scatter_layout() -> None:
+def test_grouped_xy_sheet_is_recognised_as_a_scatter_layout(scatter_book: Path) -> None:
     """Merged Group/Condition headers identify replicate columns for each XY series."""
-    found = detect_scatter_layout(read_table(SCATTER_FILE))
+    found = detect_scatter_layout(read_table(scatter_book))
     assert found == ScatterLayout(
         x_direction='column',
         x_index=0,
@@ -412,9 +409,9 @@ def test_the_real_bar_sheet_offers_no_scatter_layout() -> None:
     assert detect_scatter_layout(read_table(INPUT_FILE)) is None
 
 
-def test_a_detected_layout_reads_the_points_it_names(tmp_path: Path) -> None:
+def test_a_detected_layout_reads_the_points_it_names(scatter_book: Path) -> None:
     """Replicates share a Group/Condition series and keep their repeated X values."""
-    table = read_table(SCATTER_FILE)
+    table = read_table(scatter_book)
     found = detect_scatter_layout(table)
     assert found is not None
     series, x_label = read_xy(
@@ -423,7 +420,7 @@ def test_a_detected_layout_reads_the_points_it_names(tmp_path: Path) -> None:
         y_columns=found.y_columns,
         series_row=found.series_row,
         first_data_row=found.first_data_row,
-        path=SCATTER_FILE,
+        path=scatter_book,
         series_columns=found.series_columns,
         series_names=found.series_names,
         x_label_row=found.x_label_row,

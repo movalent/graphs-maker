@@ -20,6 +20,7 @@ from matplotlib import dates as mdates
 from matplotlib import rcParams
 from matplotlib.colors import to_hex
 from matplotlib.image import imread
+from matplotlib.lines import Line2D
 from matplotlib.text import Text
 from src.app_state import DEFAULT_LINE_WIDTH, HATCH_LABELS, HATCH_PATTERNS, AppState
 from src.excel_reader import read_table
@@ -158,6 +159,7 @@ def test_preferences_are_available_from_file_menu_and_keyboard_shortcut(app: Gra
 def test_applying_preferences_keeps_current_graph_and_reset_uses_defaults(
     app: GraphPadApp,
     monkeypatch: pytest.MonkeyPatch,
+    bar_book: Path,
 ) -> None:
     monkeypatch.setattr(shell, 'save_preferences', lambda _preferences: None)
     app.state.config.title = 'Graph-specific title'
@@ -194,7 +196,7 @@ def test_applying_preferences_keeps_current_graph_and_reset_uses_defaults(
     assert app.state.config.chart == 'violin'
     assert app.state.config.orientation == 'horizontal'
     assert int(app.panel.cget('width')) == 320
-    assert app.load_file(INPUT_FILE)
+    assert app.load_file(bar_book)
     assert app.state.config.chart == 'violin'
 
 
@@ -259,9 +261,9 @@ def test_preview_rounding_is_undoable(app: GraphPadApp) -> None:
 
 
 @pytest.mark.undo_redo
-def test_preview_names_are_editable_session_only_and_undoable(app: GraphPadApp) -> None:
-    original_workbook = read_table(INPUT_FILE)
-    assert app.load_file(INPUT_FILE)
+def test_preview_names_are_editable_session_only_and_undoable(app: GraphPadApp, bar_book: Path) -> None:
+    original_workbook = read_table(bar_book)
+    assert app.load_file(bar_book)
     group_row = app.sheet.role_row(Role.GROUP)
     condition_row = app.sheet.role_row(Role.CONDITIONS)
     assert group_row is not None
@@ -313,7 +315,7 @@ def test_preview_names_are_editable_session_only_and_undoable(app: GraphPadApp) 
     assert 'Renamed sample' not in app.state.visible_order
     assert app._redo()
     assert app.state.visible_order == tuple(expected_order)
-    assert read_table(INPUT_FILE).equals(original_workbook)
+    assert read_table(bar_book).equals(original_workbook)
 
 
 def test_editing_blank_group_cell_starts_group_at_clicked_sample(blank_app: GraphPadApp) -> None:
@@ -1339,9 +1341,9 @@ def test_choosing_a_horizontal_orientation_moves_the_bars(app: GraphPadApp) -> N
     assert to_hex(app.canvas.figure.axes[0].patches[0].get_facecolor()) == horizontal
 
 
-def test_the_scatter_controls_appear_only_for_a_scatter_plot(app: GraphPadApp) -> None:
+def test_the_scatter_controls_appear_only_for_a_scatter_plot(app: GraphPadApp, scatter_book: Path) -> None:
     """The detected XY table selects Scatter and offers no incompatible graph types."""
-    assert app.load_file(SCATTER_FILE)
+    assert app.load_file(scatter_book)
     app.root.update()
     assert app.state.config.chart == 'scatter'
     assert app.xy_frame.winfo_manager()
@@ -1354,8 +1356,8 @@ def test_the_scatter_controls_appear_only_for_a_scatter_plot(app: GraphPadApp) -
     assert app.xy_frame.winfo_manager()
 
 
-def test_scatter_only_graph_controls_hide_for_sample_graphs(blank_app: GraphPadApp) -> None:
-    _scatter(blank_app)
+def test_scatter_only_graph_controls_hide_for_sample_graphs(blank_app: GraphPadApp, scatter_book: Path) -> None:
+    _scatter(blank_app, scatter_book)
     graph = _captions_in(_tab_frame(blank_app, 0))
     assert 'Join the points with a line' in graph
     assert 'Name each series at its rightmost point' in graph
@@ -1402,8 +1404,8 @@ def test_box_and_violin_can_be_selected_together_in_the_window(app: GraphPadApp)
     assert to_hex(app.canvas.figure.axes[0].collections[0].get_edgecolor()[0]) == '#cc3300'
 
 
-def test_curve_fit_controls_update_and_sync_scatter_settings(app: GraphPadApp) -> None:
-    assert app.load_file(SCATTER_FILE)
+def test_curve_fit_controls_update_and_sync_scatter_settings(app: GraphPadApp, scatter_book: Path) -> None:
+    assert app.load_file(scatter_book)
     assert app.curve_fit_show_confidence_bars_var.get() is False
     app.curve_fit_enabled_var.set(True)
     app.curve_fit_model_var.set('Polynomial')
@@ -1434,8 +1436,8 @@ def test_curve_fit_controls_update_and_sync_scatter_settings(app: GraphPadApp) -
     assert app.curve_fit_equation_size_var.get() == '12'
 
 
-def test_selected_only_confidence_band_tracks_highlighted_series(blank_app: GraphPadApp) -> None:
-    _scatter(blank_app)
+def test_selected_only_confidence_band_tracks_highlighted_series(blank_app: GraphPadApp, scatter_book: Path) -> None:
+    _scatter(blank_app, scatter_book)
     names = blank_app.state.series_names
     blank_app._select_row(0)
     blank_app.curve_fit_enabled_var.set(True)
@@ -1493,17 +1495,17 @@ def test_the_preview_has_no_manual_role_assignment_controls(blank_app: GraphPadA
     assert {'Use for:', 'Group', 'Conditions', 'X values', 'Y values'}.isdisjoint(captions)
 
 
-def test_a_marked_sheet_arrives_with_its_rows_already_assigned(blank_app: GraphPadApp) -> None:
-    """The real sheet carries the markers, so the preview starts showing what was read."""
-    assert blank_app.load_file(INPUT_FILE)
+def test_a_marked_sheet_arrives_with_its_rows_already_assigned(blank_app: GraphPadApp, bar_book: Path) -> None:
+    """The sheet carries the markers, so the preview starts showing what was read."""
+    assert blank_app.load_file(bar_book)
     assert blank_app.sheet.role_row(Role.GROUP) == 0
     assert blank_app.sheet.role_row(Role.CONDITIONS) == 1
     assert blank_app.sheet.columns == blank_app.sheet.measured_columns()
 
 
 @pytest.mark.undo_redo
-def test_preview_column_selection_can_be_undone_and_redone(blank_app: GraphPadApp) -> None:
-    assert blank_app.load_file(INPUT_FILE)
+def test_preview_column_selection_can_be_undone_and_redone(blank_app: GraphPadApp, bar_book: Path) -> None:
+    assert blank_app.load_file(bar_book)
     original_dataset = blank_app.state.dataset
     original_columns = blank_app.sheet.columns
     omitted_column = original_columns[0]
@@ -1518,9 +1520,9 @@ def test_preview_column_selection_can_be_undone_and_redone(blank_app: GraphPadAp
     assert blank_app.sheet.columns == tuple(column for column in original_columns if column != omitted_column)
 
 
-def test_clicking_a_row_in_the_preview_does_not_assign_a_role(blank_app: GraphPadApp) -> None:
+def test_clicking_a_row_in_the_preview_does_not_assign_a_role(blank_app: GraphPadApp, bar_book: Path) -> None:
     """Rows are not tagged by preview clicks after manual role assignment is removed."""
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     blank_app.sheet.set_mode('x_and_y')
     before = row_count(blank_app)
     assignment = dict(blank_app.sheet.assignment)
@@ -1533,12 +1535,12 @@ def test_clicking_a_row_in_the_preview_does_not_assign_a_role(blank_app: GraphPa
     assert blank_app.sheet.x_row is None
 
 
-def test_clicking_a_column_number_takes_its_bar_off_the_graph(blank_app: GraphPadApp) -> None:
+def test_clicking_a_column_number_takes_its_bar_off_the_graph(blank_app: GraphPadApp, bar_book: Path) -> None:
     """One click has to leave a single column out, not name the columns that stayed.
 
     The heading itself is the toggle, so the user need only click the column to leave out.
     """
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     assert row_count(blank_app) == 8
     blank_app.sheet.toggle_column(3)
     blank_app.root.update()
@@ -1546,9 +1548,9 @@ def test_clicking_a_column_number_takes_its_bar_off_the_graph(blank_app: GraphPa
     assert row_count(blank_app) == 7
 
 
-def test_clicking_a_column_number_again_puts_its_bar_back(blank_app: GraphPadApp) -> None:
+def test_clicking_a_column_number_again_puts_its_bar_back(blank_app: GraphPadApp, bar_book: Path) -> None:
     """A column left out has to be recoverable, or one stray click is permanent."""
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     blank_app.sheet.toggle_column(3)
     blank_app.sheet.toggle_column(3)
     blank_app.root.update()
@@ -1556,29 +1558,29 @@ def test_clicking_a_column_number_again_puts_its_bar_back(blank_app: GraphPadApp
     assert row_count(blank_app) == 8
 
 
-def test_the_last_column_cannot_be_taken_off_the_graph(blank_app: GraphPadApp) -> None:
+def test_the_last_column_cannot_be_taken_off_the_graph(blank_app: GraphPadApp, bar_book: Path) -> None:
     """An empty graph cannot be clicked back out of, so the last column is kept."""
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     blank_app.sheet.set_selection((2,), None)
     blank_app.sheet.toggle_column(2)
     blank_app.root.update()
     assert blank_app.sheet.columns == (2,)
 
 
-def test_the_label_column_is_never_plotted(blank_app: GraphPadApp) -> None:
+def test_the_label_column_is_never_plotted(blank_app: GraphPadApp, bar_book: Path) -> None:
     """Column one holds the row labels, so a click on it is refused rather than honoured."""
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     blank_app.sheet.toggle_column(0)
     blank_app.root.update()
     assert blank_app.sheet.columns == blank_app.sheet.measured_columns()
 
 
-def test_a_sheet_with_markers_is_not_asked_about(blank_app: GraphPadApp) -> None:
-    """The real sheet carries the usual markers, so no dialog may interrupt the load."""
-    assert blank_app.load_file(INPUT_FILE)
+def test_a_sheet_with_markers_is_not_asked_about(blank_app: GraphPadApp, bar_book: Path) -> None:
+    """The sheet carries the usual markers, so no dialog may interrupt the load."""
+    assert blank_app.load_file(bar_book)
     assert row_count(blank_app) == 8
     # No dialog was opened, so nothing was remembered and the file is read the same way again.
-    assert INPUT_FILE.name not in blank_app._remembered_layout
+    assert bar_book.name not in blank_app._remembered_layout
 
 
 def test_the_palette_button_lives_on_the_appearance_tab(app: GraphPadApp) -> None:
@@ -3025,9 +3027,9 @@ def test_the_point_type_reaches_the_graph(app: GraphPadApp) -> None:
     assert 'D' in markers
 
 
-def test_a_point_type_belongs_to_the_highlighted_series(blank_app: GraphPadApp) -> None:
+def test_a_point_type_belongs_to_the_highlighted_series(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """A shape chosen with a series highlighted is that series' own, not the graph's."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     names = list(blank_app.state.entry_order)
     blank_app._select_row(0)
     blank_app.point_type_var.set('Square')
@@ -3037,9 +3039,9 @@ def test_a_point_type_belongs_to_the_highlighted_series(blank_app: GraphPadApp) 
     assert blank_app.state.point_type_of(names[1]) == 'round'
 
 
-def test_two_series_can_be_given_different_shapes(blank_app: GraphPadApp) -> None:
+def test_two_series_can_be_given_different_shapes(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Each highlighted series takes the shape in turn and keeps it."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     names = list(blank_app.state.entry_order)
     blank_app._select_row(0)
     blank_app.point_type_var.set('Square')
@@ -3049,13 +3051,13 @@ def test_two_series_can_be_given_different_shapes(blank_app: GraphPadApp) -> Non
     blank_app._update_point_type()
     assert blank_app.state.point_type_of(names[0]) == 'square'
     assert blank_app.state.point_type_of(names[1]) == 'star'
-    markers = [line.get_marker() for line in blank_app.canvas.figure.axes[0].get_lines()]
+    markers = [line.get_marker() for line in data_lines(blank_app)]
     assert markers[:2] == ['s', '*']
 
 
-def test_the_point_type_field_shows_the_highlighted_series_shape(blank_app: GraphPadApp) -> None:
+def test_the_point_type_field_shows_the_highlighted_series_shape(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Moving the highlight moves the shape shown, so the field never reports a stale one."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     names = list(blank_app.state.entry_order)
     blank_app.state.set_point_type(names[0], 'triangle')
     blank_app._select_row(0)
@@ -3064,9 +3066,9 @@ def test_the_point_type_field_shows_the_highlighted_series_shape(blank_app: Grap
     assert blank_app.point_type_var.get() == 'Round'
 
 
-def test_setting_the_graph_shape_releases_the_series_that_had_one(blank_app: GraphPadApp) -> None:
+def test_setting_the_graph_shape_releases_the_series_that_had_one(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Choosing a shape with nothing highlighted takes the graph back to one shape."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app._select_row(0)
     blank_app.point_type_var.set('Square')
     blank_app._update_point_type()
@@ -3078,9 +3080,9 @@ def test_setting_the_graph_shape_releases_the_series_that_had_one(blank_app: Gra
     assert blank_app.state.config.point_types == {}
 
 
-def test_clearing_the_style_releases_the_highlighted_shape(blank_app: GraphPadApp) -> None:
+def test_clearing_the_style_releases_the_highlighted_shape(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Clearing a series' style returns its points to the shape the graph is drawn with."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     names = list(blank_app.state.entry_order)
     blank_app._select_row(0)
     blank_app.point_type_var.set('Square')
@@ -3138,12 +3140,12 @@ def test_every_point_shape_is_offered(app: GraphPadApp) -> None:
     assert app.bar_point_type_combo.cget('values') == choices
 
 
-def test_point_type_controls_cover_global_and_selected_entries(blank_app: GraphPadApp) -> None:
+def test_point_type_controls_cover_global_and_selected_entries(blank_app: GraphPadApp, bar_book: Path) -> None:
     """The graph-wide selector is always available and the selected-entry selector is contextual."""
     assert 'Point type (all entries)' in _captions_in(_tab_frame(blank_app, 1))
     assert not blank_app.bar_point_type_frame.winfo_manager()
     assert 'Point type' not in _captions_in(_tab_frame(blank_app, 0))
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     blank_app._select_row(0)
     assert 'Point type' in _captions_in(blank_app.style_frame)
     assert blank_app.bar_point_type_frame.winfo_manager()
@@ -3160,9 +3162,9 @@ def test_bar_sample_point_type_can_be_changed_independently(app: GraphPadApp) ->
     assert 's' in markers
 
 
-def test_scatter_series_style_block_has_point_type_control(blank_app: GraphPadApp) -> None:
+def test_scatter_series_style_block_has_point_type_control(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The selected scatter series exposes its own point shape beside its other controls."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app._select_row(0)
     assert 'Point type for this series' in _captions_in(blank_app.series_style_frame)
     assert blank_app.point_type_combo.winfo_manager()
@@ -3173,13 +3175,13 @@ def test_scatter_series_style_block_has_point_type_control(blank_app: GraphPadAp
     assert blank_app.state.config.point_type == 'round'
 
 
-def test_the_default_point_type_changes_every_scatter_series(blank_app: GraphPadApp) -> None:
+def test_the_default_point_type_changes_every_scatter_series(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The global selector also applies the chosen shape to every scatter series."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.default_point_type_var.set('Triangle')
     blank_app._update_default_point_type()
     assert blank_app.state.config.point_types == {}
-    markers = [line.get_marker() for line in blank_app.canvas.figure.axes[0].get_lines()]
+    markers = [line.get_marker() for line in data_lines(blank_app)]
     assert markers == ['^'] * len(blank_app.state.series_names)
 
 
@@ -3289,7 +3291,7 @@ def test_input_argument_is_optional() -> None:
     assert build_parser().parse_args(['--input', 'a.xlsx']).input == Path('a.xlsx')
 
 
-def test_main_loads_an_xy_input_as_scatter(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_loads_an_xy_input_as_scatter(monkeypatch: pytest.MonkeyPatch, scatter_book: Path) -> None:
     from src.app import GraphPadApp, main
 
     loaded: list[tuple[str, tuple[str, ...]]] = []
@@ -3299,7 +3301,7 @@ def test_main_loads_an_xy_input_as_scatter(monkeypatch: pytest.MonkeyPatch) -> N
         app.root.destroy()
 
     monkeypatch.setattr(GraphPadApp, 'run', inspect_app)
-    assert main(['--input', str(SCATTER_FILE)]) == 0
+    assert main(['--input', str(scatter_book)]) == 0
     assert loaded == [('scatter', ('Scatter plot',))]
 
 
@@ -3334,11 +3336,11 @@ def test_window_opens_without_a_file(blank_app: GraphPadApp) -> None:
     assert 'Open' in blank_app.file_var.get()
 
 
-def test_load_file_shows_the_sheet(blank_app: GraphPadApp) -> None:
-    assert blank_app.load_file(INPUT_FILE)
+def test_load_file_shows_the_sheet(blank_app: GraphPadApp, bar_book: Path) -> None:
+    assert blank_app.load_file(bar_book)
     assert row_count(blank_app) == 8
-    assert blank_app.input_path == INPUT_FILE
-    assert blank_app.file_var.get() == INPUT_FILE.name
+    assert blank_app.input_path == bar_book
+    assert blank_app.file_var.get() == bar_book.name
     assert len(blank_app.canvas.figure.axes) == 1
     assert blank_app.dirty is False
     assert blank_app.state.config.chart == 'bar'
@@ -3350,8 +3352,8 @@ def test_load_file_shows_the_sheet(blank_app: GraphPadApp) -> None:
     )
 
 
-def test_normal_tables_do_not_offer_scatter(blank_app: GraphPadApp) -> None:
-    assert blank_app.load_file(INPUT_FILE)
+def test_normal_tables_do_not_offer_scatter(blank_app: GraphPadApp, bar_book: Path) -> None:
+    assert blank_app.load_file(bar_book)
     assert tuple(blank_app.chart_combo.cget('values')) == (
         'Bar graph',
         'Box plot',
@@ -3369,32 +3371,32 @@ def test_normal_tables_do_not_offer_scatter(blank_app: GraphPadApp) -> None:
     [Path('AGENTS.md'), Path('input/does_not_exist.xlsx')],
     ids=['not-a-workbook', 'missing'],
 )
-def test_failed_load_keeps_the_current_graph(blank_app: GraphPadApp, broken: Path) -> None:
+def test_failed_load_keeps_the_current_graph(blank_app: GraphPadApp, broken: Path, bar_book: Path) -> None:
     """A broken file must be reported without discarding what is already on screen."""
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     assert not blank_app.load_file(broken)
     assert row_count(blank_app) == 8
-    assert blank_app.input_path == INPUT_FILE
+    assert blank_app.input_path == bar_book
 
 
-def test_loading_marks_the_graph_clean(blank_app: GraphPadApp) -> None:
+def test_loading_marks_the_graph_clean(blank_app: GraphPadApp, bar_book: Path) -> None:
     """Populating the widgets during a load must not look like a user edit."""
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     assert blank_app.dirty is False
 
 
-def test_editing_marks_the_graph_dirty(blank_app: GraphPadApp) -> None:
-    blank_app.load_file(INPUT_FILE)
+def test_editing_marks_the_graph_dirty(blank_app: GraphPadApp, bar_book: Path) -> None:
+    blank_app.load_file(bar_book)
     blank_app._update_jitter('0.4')
     assert blank_app.dirty is True
     blank_app._reset()
     assert blank_app.dirty is False
 
 
-def test_loading_again_discards_the_dirty_flag(blank_app: GraphPadApp) -> None:
-    blank_app.load_file(INPUT_FILE)
+def test_loading_again_discards_the_dirty_flag(blank_app: GraphPadApp, bar_book: Path) -> None:
+    blank_app.load_file(bar_book)
     blank_app._update_jitter('0.4')
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     assert blank_app.dirty is False
 
 
@@ -3409,10 +3411,11 @@ def _record_dialogs(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def test_a_scatter_sheet_is_drawn_without_being_asked_about(
     blank_app: GraphPadApp,
     monkeypatch: pytest.MonkeyPatch,
+    scatter_book: Path,
 ) -> None:
     """The common tidy shape selects Scatter automatically without an interrupting dialog."""
     titles = _record_dialogs(monkeypatch)
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.root.update()
     assert titles == []
     assert blank_app.state.config.chart == 'scatter'
@@ -3423,9 +3426,12 @@ def test_a_scatter_sheet_is_drawn_without_being_asked_about(
     assert len(blank_app.canvas.figure.axes) == 1
 
 
-def test_a_scatter_sheet_names_its_series_from_group_and_condition(blank_app: GraphPadApp) -> None:
+def test_a_scatter_sheet_names_its_series_from_group_and_condition(
+    blank_app: GraphPadApp,
+    scatter_book: Path,
+) -> None:
     """Both merged header rows are included in the series names."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.root.update()
     names = [one.name for one in blank_app.state.dataset.series]
     assert names == [
@@ -3460,9 +3466,9 @@ def test_an_unrecognized_sheet_uses_normal_graph_types_without_a_warning(
     assert blank_app.x_var.get() == ''
 
 
-def test_the_caption_points_at_the_controls_when_no_x_is_chosen(blank_app: GraphPadApp) -> None:
+def test_the_caption_points_at_the_controls_when_no_x_is_chosen(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The caption is the always visible half of the answer, so it has to name the way out."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.chart_var.set('Scatter plot')
     blank_app._update_chart()
     blank_app.root.update()
@@ -3473,22 +3479,23 @@ def test_the_caption_points_at_the_controls_when_no_x_is_chosen(blank_app: Graph
     assert 'x values' in caption
 
 
-def test_the_x_values_can_be_named_by_hand(blank_app: GraphPadApp) -> None:
+def test_the_x_values_can_be_named_by_hand(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The fields are the way out of a sheet nothing could be read out of.
 
     Two y columns and no series row is a reading the detection would not have chosen, so
     it also shows the fields overriding what was worked out for them.
     """
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.chart_var.set('Scatter plot')
     blank_app._update_chart()
     blank_app.root.update()
     assert len(blank_app.state.dataset.series) == 5
     blank_app.x_direction_var.set('Column')
     blank_app.x_var.set('1')
-    # The columns to plot are chosen in the preview rather than typed on the panel, and
-    # the grid numbers its columns the way the sheet does, from one.
-    blank_app.sheet.set_selection((2, 3), None)
+    # The columns to plot are chosen in the preview rather than typed on the panel. Two columns
+    # from different groups are picked, because two replicates of one group would be combined
+    # into the single series the merged headers describe.
+    blank_app.sheet.set_selection((2, 4), None)
     blank_app.series_var.set('')
     blank_app._update_xy()
     blank_app.root.update()
@@ -3531,6 +3538,23 @@ def _strip_texts(app: GraphPadApp) -> list[tuple[int, int, str]]:
 def _line_at(app: GraphPadApp, y: float) -> list[tuple[int, str]]:
     """Return the grid text on one horizontal band, left to right."""
     return sorted((x, t) for x, top, t in _strip_texts(app) if abs(top - y) < 3)
+
+
+def data_lines(app: GraphPadApp) -> list[Line2D]:
+    """Return the lines that carry the points, leaving out the error bar caps.
+
+    ``Axes.errorbar`` puts a series' data line and its two cap lines into ``Axes.lines``, and the
+    caps are drawn with the ``_`` marker. A test that means "one line per series" has to leave
+    them out, or it counts three artists for every series that has a deviation to draw.
+
+    Args:
+        app: The window whose figure is inspected.
+
+    Returns:
+        The data lines, in the order the series were drawn.
+
+    """
+    return [line for line in app.canvas.figure.axes[0].lines if line.get_marker() != '_']
 
 
 def test_normal_table_preview_shows_column_summary_rows(blank_app: GraphPadApp) -> None:
@@ -3609,40 +3633,40 @@ def test_scatter_preview_does_not_show_normal_table_summaries(blank_app: GraphPa
     assert scrollregion[3] == COLUMN_HEADER_HEIGHT + min(2, MAX_PREVIEW_ROWS) * CELL_HEIGHT
 
 
-def test_the_row_description_is_shown_in_the_index_strip(blank_app: GraphPadApp) -> None:
+def test_the_row_description_is_shown_in_the_index_strip(blank_app: GraphPadApp, bar_book: Path) -> None:
     """The label column used to sit in the grid, which cost every sample a column number."""
     from src.sheet_view import CELL_HEIGHT, COLUMN_HEADER_HEIGHT
 
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     # Row one of the sheet, whose description is the Group marker itself.
     first = [text for _x, text in _line_at(blank_app, COLUMN_HEADER_HEIGHT + CELL_HEIGHT / 2)]
     assert 'Group' in first
 
 
-def test_every_numbered_column_is_a_sample(blank_app: GraphPadApp) -> None:
+def test_every_numbered_column_is_a_sample(blank_app: GraphPadApp, bar_book: Path) -> None:
     """The headings run 1..n over the samples, with the description given no number."""
     from src.sheet_view import COLUMN_HEADER_HEIGHT, ROW_HEADER_WIDTH
 
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     headings = _line_at(blank_app, COLUMN_HEADER_HEIGHT / 2)
     numbers = [text for x, text in headings if x > ROW_HEADER_WIDTH]
     assert numbers == [str(column) for column in blank_app.sheet.measured_columns()]
     assert numbers[0] == '1'
 
 
-def test_the_strip_keeps_the_row_numbers(blank_app: GraphPadApp) -> None:
+def test_the_strip_keeps_the_row_numbers(blank_app: GraphPadApp, bar_book: Path) -> None:
     """The scatter controls and the caption both name rows by number, so the strip must."""
     from src.sheet_view import COLUMN_HEADER_HEIGHT, ROW_NUMBER_WIDTH
 
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     row_two = _line_at(blank_app, COLUMN_HEADER_HEIGHT + 1.5 * 20)
     assert row_two[0] == (ROW_NUMBER_WIDTH // 2, '2')
     assert any(text == 'Condition' for _x, text in row_two)
 
 
-def test_the_first_sample_is_column_one(blank_app: GraphPadApp) -> None:
+def test_the_first_sample_is_column_one(blank_app: GraphPadApp, bar_book: Path) -> None:
     """With the description moved aside, the first measured column is the first one."""
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     assert blank_app.sheet.measured_columns()[0] == 1
     blank_app.sheet.toggle_column(1)
     blank_app.root.update()
@@ -3650,9 +3674,9 @@ def test_the_first_sample_is_column_one(blank_app: GraphPadApp) -> None:
     assert blank_app.state.dataset.samples[0].name == '42C'
 
 
-def test_a_scatter_sheet_names_its_x_values_as_the_index(blank_app: GraphPadApp) -> None:
+def test_a_scatter_sheet_names_its_x_values_as_the_index(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The x values of a tidy sheet sit in the strip, which has no number to type."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.chart_var.set('Scatter plot')
     blank_app._update_chart()
     blank_app.root.update()
@@ -3661,9 +3685,9 @@ def test_a_scatter_sheet_names_its_x_values_as_the_index(blank_app: GraphPadApp)
     assert blank_app.state.config.x_column == 0
 
 
-def test_a_scatter_sheet_numbers_its_series_from_one(blank_app: GraphPadApp) -> None:
+def test_a_scatter_sheet_numbers_its_series_from_one(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Every replicate column can be selected while the graph combines them by condition."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.chart_var.set('Scatter plot')
     blank_app._update_chart()
     blank_app.root.update()
@@ -3671,9 +3695,9 @@ def test_a_scatter_sheet_numbers_its_series_from_one(blank_app: GraphPadApp) -> 
     assert len(blank_app.state.dataset.series) == 5
 
 
-def test_a_scatter_series_can_be_taken_off_the_graph(blank_app: GraphPadApp) -> None:
+def test_a_scatter_series_can_be_taken_off_the_graph(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The x values were detected rather than picked, and a series must still be droppable."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.chart_var.set('Scatter plot')
     blank_app._update_chart()
     blank_app.root.update()
@@ -3684,9 +3708,9 @@ def test_a_scatter_series_can_be_taken_off_the_graph(blank_app: GraphPadApp) -> 
     assert blank_app.state.dataset.series[0].n == 3
 
 
-def test_the_caption_agrees_with_the_field_about_the_index(blank_app: GraphPadApp) -> None:
+def test_the_caption_agrees_with_the_field_about_the_index(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The caption and the field must not describe the same x values two different ways."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.chart_var.set('Scatter plot')
     blank_app._update_chart()
     blank_app.root.update()
@@ -3694,28 +3718,28 @@ def test_the_caption_agrees_with_the_field_about_the_index(blank_app: GraphPadAp
     assert 'columns 1, 2' in str(blank_app.sheet_caption.cget('text'))
 
 
-def test_the_preview_rounds_to_two_places_by_default(blank_app: GraphPadApp) -> None:
+def test_the_preview_rounds_to_two_places_by_default(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Scientific sheets carry digits nobody reads, and two places show the shape."""
     from src.models import DEFAULT_DECIMALS
 
     assert DEFAULT_DECIMALS == 2
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     assert blank_app.decimals_var.get() == '2'
     row = _line_at(blank_app, COLUMN_HEADER_HEIGHT + 3.5 * CELL_HEIGHT)
     assert '50.00' in [text for _x, text in row]
     assert '235.69' in [text for _x, text in row]
 
 
-def test_a_whole_number_keeps_its_trailing_zeros(blank_app: GraphPadApp) -> None:
+def test_a_whole_number_keeps_its_trailing_zeros(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """A fixed width is what makes the digits line up, so 200 is shown as 200.00."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     row = _line_at(blank_app, COLUMN_HEADER_HEIGHT + 3.5 * CELL_HEIGHT)
     assert '200.00' in [text for _x, text in row]
     assert '200' not in [text for _x, text in row]
 
 
-def test_the_number_of_places_can_be_chosen(blank_app: GraphPadApp) -> None:
-    assert blank_app.load_file(SCATTER_FILE)
+def test_the_number_of_places_can_be_chosen(blank_app: GraphPadApp, scatter_book: Path) -> None:
+    assert blank_app.load_file(scatter_book)
     blank_app.decimals_var.set('4')
     blank_app._update_preview_decimals()
     blank_app.root.update()
@@ -3723,8 +3747,8 @@ def test_the_number_of_places_can_be_chosen(blank_app: GraphPadApp) -> None:
     assert '235.6851' in [text for _x, text in row]
 
 
-def test_no_places_can_be_asked_for(blank_app: GraphPadApp) -> None:
-    assert blank_app.load_file(SCATTER_FILE)
+def test_no_places_can_be_asked_for(blank_app: GraphPadApp, scatter_book: Path) -> None:
+    assert blank_app.load_file(scatter_book)
     blank_app.decimals_var.set('0')
     blank_app._update_preview_decimals()
     blank_app.root.update()
@@ -3732,9 +3756,9 @@ def test_no_places_can_be_asked_for(blank_app: GraphPadApp) -> None:
     assert '236' in [text for _x, text in row]
 
 
-def test_an_empty_field_shows_the_sheet_exactly(blank_app: GraphPadApp) -> None:
+def test_an_empty_field_shows_the_sheet_exactly(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The way out when the digits being hidden are the ones being looked for."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.decimals_var.set('')
     blank_app._update_preview_decimals()
     blank_app.root.update()
@@ -3742,11 +3766,11 @@ def test_an_empty_field_shows_the_sheet_exactly(blank_app: GraphPadApp) -> None:
     assert any(text.startswith('235.6851359') for text in row)
 
 
-def test_the_places_are_capped_at_something_readable(blank_app: GraphPadApp) -> None:
+def test_the_places_are_capped_at_something_readable(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """A field left disagreeing with the grid would be worse than either one alone."""
     from src.models import MAX_DECIMALS
 
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.decimals_var.set('99')
     blank_app._update_preview_decimals()
     blank_app.root.update()
@@ -3754,9 +3778,9 @@ def test_the_places_are_capped_at_something_readable(blank_app: GraphPadApp) -> 
     assert blank_app.state.config.preview_decimals == MAX_DECIMALS
 
 
-def test_rounding_the_preview_does_not_change_the_graph(blank_app: GraphPadApp) -> None:
+def test_rounding_the_preview_does_not_change_the_graph(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The setting is a reading convenience, so the values plotted must be untouched."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.chart_var.set('Scatter plot')
     blank_app._update_chart()
     blank_app.root.update()
@@ -3770,11 +3794,11 @@ def test_rounding_the_preview_does_not_change_the_graph(blank_app: GraphPadApp) 
     assert [point.y for one in blank_app.state.dataset.series for point in one.points] == plotted
 
 
-def test_the_setting_survives_a_reset(blank_app: GraphPadApp) -> None:
+def test_the_setting_survives_a_reset(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """A reset is meant to put everything back, and this is one of the things."""
     from src.models import DEFAULT_DECIMALS
 
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     blank_app.decimals_var.set('5')
     blank_app._update_preview_decimals()
     blank_app._reset()
@@ -3782,27 +3806,32 @@ def test_the_setting_survives_a_reset(blank_app: GraphPadApp) -> None:
     assert blank_app.state.config.preview_decimals == DEFAULT_DECIMALS
 
 
-def test_a_text_typed_number_rounds_with_the_rest_of_its_column(blank_app: GraphPadApp) -> None:
+def test_a_text_typed_number_rounds_with_the_rest_of_its_column(blank_app: GraphPadApp, bar_book: Path) -> None:
     """The real sheet holds one replicate as text, and it must not be left behind.
 
     The reader already reads it as a number and the graph is drawn from it, so a preview
     that left it at the sheet's own precision would show a ragged column that looks broken
     rather than typed.
     """
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     shown = [text for _x, text in _line_at(blank_app, COLUMN_HEADER_HEIGHT + 2.5 * CELL_HEIGHT)]
     assert '120.22' in shown
     assert '120.224' not in shown
 
 
-def _scatter(blank_app: GraphPadApp) -> None:
+def _scatter(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Load the XY sheet, which selects Scatter automatically."""
-    assert blank_app.load_file(SCATTER_FILE)
+    assert blank_app.load_file(scatter_book)
     assert blank_app.state.config.chart == 'scatter'
     blank_app.root.update()
 
 
-def test_a_scatter_plot_can_be_saved(blank_app: GraphPadApp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_a_scatter_plot_can_be_saved(
+    blank_app: GraphPadApp,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    scatter_book: Path,
+) -> None:
     """A scatter sheet holds no samples, which must not read as an empty graph.
 
     The guard that refused the save was written for a bar graph alone, so every other
@@ -3810,7 +3839,7 @@ def test_a_scatter_plot_can_be_saved(blank_app: GraphPadApp, monkeypatch: pytest
     """
     target = tmp_path / 'scatter.png'
     monkeypatch.setattr(shell.filedialog, 'asksaveasfilename', lambda **_k: str(target))
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     assert blank_app.state.dataset.series
     natural_size = blank_app._natural_figure_size
     blank_app._save('png')
@@ -3821,15 +3850,15 @@ def test_a_scatter_plot_can_be_saved(blank_app: GraphPadApp, monkeypatch: pytest
     assert height < natural_size[1] * rcParams['savefig.dpi']
 
 
-def test_the_list_names_the_scatter_series(blank_app: GraphPadApp) -> None:
+def test_the_list_names_the_scatter_series(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The list held nothing for a scatter plot, so nothing could be picked or styled."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     shown = [blank_app.listbox.item(item, 'values')[0] for item in blank_app.listbox.get_children()]
     assert shown == list(blank_app.state.series_names)
 
 
-def test_scatter_arrow_buttons_reorder_series_and_legend(blank_app: GraphPadApp) -> None:
-    _scatter(blank_app)
+def test_scatter_arrow_buttons_reorder_series_and_legend(blank_app: GraphPadApp, scatter_book: Path) -> None:
+    _scatter(blank_app, scatter_book)
     frame = next(child for child in blank_app.listbox.master.winfo_children() if child.winfo_class() == 'TFrame')
     up, down = frame.winfo_children()
     before = blank_app.state.entry_order
@@ -3840,7 +3869,7 @@ def test_scatter_arrow_buttons_reorder_series_and_legend(blank_app: GraphPadApp)
     assert blank_app.state.entry_order == expected
     assert column_values(blank_app, 'sample') == list(expected)
     mapping = getattr(blank_app.canvas.figure, 'sample_by_bar', {})
-    lines = blank_app.canvas.figure.axes[0].lines
+    lines = data_lines(blank_app)
     assert [mapping[id(line)] for line in lines] == list(expected)
     legend = blank_app.canvas.figure.axes[0].get_legend()
     assert legend is not None
@@ -3854,33 +3883,37 @@ def test_scatter_arrow_buttons_reorder_series_and_legend(blank_app: GraphPadApp)
     assert blank_app.state.entry_order == before
 
 
-def test_clicking_a_point_selects_its_series(blank_app: GraphPadApp) -> None:
+def test_clicking_a_point_selects_its_series(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """A click resolved the name against the sample list, which a series is not in."""
-    _scatter(blank_app)
-    line = blank_app.canvas.figure.axes[0].lines[2]
+    _scatter(blank_app, scatter_book)
+    line = data_lines(blank_app)[2]
     blank_app._on_pick(_pick_event(line))
     assert blank_app.state.series_names[2] in blank_app._selected_samples()
 
 
-def test_scatter_adjustments_mark_the_graph_dirty(blank_app: GraphPadApp) -> None:
+def test_scatter_adjustments_mark_the_graph_dirty(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Closing after a change has to ask, or an adjusted scatter is lost silently.
 
     The old check asked whether any samples existed, and a scatter sheet has none, so it
     never fired for one however much the graph was adjusted.
     """
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.dirty = False
     blank_app.x_max_var.set('300')
     blank_app._update_x_axis()
     assert blank_app.dirty is True
 
 
-def test_both_axes_stay_on_screen_for_either_kind_of_graph(blank_app: GraphPadApp) -> None:
+def test_both_axes_stay_on_screen_for_either_kind_of_graph(
+    blank_app: GraphPadApp,
+    scatter_book: Path,
+    bar_book: Path,
+) -> None:
     """The Axes & Scale tab always offers both axes for normal and XY table graphs."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     axis = _captions_in(_tab_frame(blank_app, 2))
     assert {'X axis', 'X max', 'Y axis', 'Y max'} <= axis
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     blank_app.root.update()
     assert {'X axis', 'X max', 'Y axis', 'Y max'} <= _captions_in(_tab_frame(blank_app, 2))
 
@@ -3954,14 +3987,18 @@ def test_secondary_y_axis_activation_is_disabled_for_horizontal_bars(app: GraphP
     assert str(app.secondary_y_enabled_check.cget('state')) == 'disabled'
 
 
-def test_the_x_range_is_greyed_out_for_a_bar_graph(blank_app: GraphPadApp) -> None:
+def test_the_x_range_is_greyed_out_for_a_bar_graph(
+    blank_app: GraphPadApp,
+    scatter_book: Path,
+    bar_book: Path,
+) -> None:
     """The range is editable for XY data and greyed out for normal-table graphs."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     assert str(blank_app.x_max_entry.cget('state')) == 'normal'
     assert str(blank_app.x_step_entry.cget('state')) == 'normal'
     assert str(blank_app.x_break_low_entry.cget('state')) == 'normal'
     assert str(blank_app.x_break_high_entry.cget('state')) == 'normal'
-    assert blank_app.load_file(INPUT_FILE)
+    assert blank_app.load_file(bar_book)
     blank_app.root.update()
     assert str(blank_app.x_max_entry.cget('state')) == 'disabled'
     assert str(blank_app.x_step_entry.cget('state')) == 'disabled'
@@ -3969,8 +4006,8 @@ def test_the_x_range_is_greyed_out_for_a_bar_graph(blank_app: GraphPadApp) -> No
     assert str(blank_app.x_break_high_entry.cget('state')) == 'disabled'
 
 
-def test_scatter_x_break_fields_apply_to_the_numeric_axis(blank_app: GraphPadApp) -> None:
-    _scatter(blank_app)
+def test_scatter_x_break_fields_apply_to_the_numeric_axis(blank_app: GraphPadApp, scatter_book: Path) -> None:
+    _scatter(blank_app, scatter_book)
     low, high = blank_app.canvas.figure.axes[0].get_xlim()
     blank_app.x_break_low_var.set(f'{low + (high - low) / 3:g}')
     blank_app.x_break_high_var.set(f'{low + 2 * (high - low) / 3:g}')
@@ -4043,9 +4080,9 @@ def test_a_reset_restores_the_default_label_turn(app: GraphPadApp) -> None:
     assert app.rotation_var.get() == '45'
 
 
-def test_the_x_title_is_drawn_for_a_scatter_plot(blank_app: GraphPadApp) -> None:
+def test_the_x_title_is_drawn_for_a_scatter_plot(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """A scatter plot has a real x axis, so it can be named."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.x_title_var.set('Amount added')
     blank_app._update_x_title()
     blank_app.root.update()
@@ -4053,9 +4090,9 @@ def test_the_x_title_is_drawn_for_a_scatter_plot(blank_app: GraphPadApp) -> None
     assert blank_app.canvas.figure.axes[0].get_xlabel() == 'Amount added'
 
 
-def test_a_blank_x_title_falls_back_to_the_sheet(blank_app: GraphPadApp) -> None:
+def test_a_blank_x_title_falls_back_to_the_sheet(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """An emptied field means "name it after the sheet", not "draw no label at all"."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.x_title_var.set('Amount added')
     blank_app._update_x_title()
     blank_app.x_title_var.set('')
@@ -4065,17 +4102,17 @@ def test_a_blank_x_title_falls_back_to_the_sheet(blank_app: GraphPadApp) -> None
     assert blank_app.canvas.figure.axes[0].get_xlabel() == blank_app.state.dataset.x_label
 
 
-def test_typing_the_sheets_own_x_title_back_is_not_an_override(blank_app: GraphPadApp) -> None:
+def test_typing_the_sheets_own_x_title_back_is_not_an_override(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The sheet's own name is what the graph already says, so storing it would pin it."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.x_title_var.set(blank_app.state.dataset.x_label)
     blank_app._update_x_title()
     assert blank_app.state.config.x_label_override is None
 
 
-def test_a_reset_puts_the_x_title_back_to_the_sheet(blank_app: GraphPadApp) -> None:
+def test_a_reset_puts_the_x_title_back_to_the_sheet(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """A reset restores the sheet's own name for the axis."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.x_title_var.set('Amount added')
     blank_app._update_x_title()
     blank_app._reset()
@@ -4090,9 +4127,9 @@ def test_the_x_title_is_greyed_out_for_a_bar_graph(blank_app: GraphPadApp) -> No
     assert str(blank_app.x_title_entry.cget('state')) == 'disabled'
 
 
-def test_the_x_title_becomes_editable_for_a_scatter_plot(blank_app: GraphPadApp) -> None:
+def test_the_x_title_becomes_editable_for_a_scatter_plot(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Switching to a scatter plot hands the field back, rather than leaving it dead."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     assert str(blank_app.x_title_entry.cget('state')) == 'normal'
 
 
@@ -4111,8 +4148,8 @@ def _sample_name_rotations(app: GraphPadApp) -> set[float]:
     }
 
 
-def test_the_x_axis_top_can_be_set(blank_app: GraphPadApp) -> None:
-    _scatter(blank_app)
+def test_the_x_axis_top_can_be_set(blank_app: GraphPadApp, scatter_book: Path) -> None:
+    _scatter(blank_app, scatter_book)
     blank_app.x_max_var.set('300')
     blank_app._update_x_axis()
     blank_app.root.update()
@@ -4252,8 +4289,8 @@ def test_datetime_axis_calendar_selects_date_and_preserves_time(
     assert not end_popup.winfo_exists()
 
 
-def test_the_x_tick_step_can_be_set(blank_app: GraphPadApp) -> None:
-    _scatter(blank_app)
+def test_the_x_tick_step_can_be_set(blank_app: GraphPadApp, scatter_book: Path) -> None:
+    _scatter(blank_app, scatter_book)
     blank_app.x_step_var.set('50')
     blank_app._update_x_axis()
     blank_app.root.update()
@@ -4261,9 +4298,9 @@ def test_the_x_tick_step_can_be_set(blank_app: GraphPadApp) -> None:
     assert any(abs(tick % 50) < 1e-9 for tick in ticks)
 
 
-def test_a_typed_y_max_reaches_a_linear_scatter(blank_app: GraphPadApp) -> None:
+def test_a_typed_y_max_reaches_a_linear_scatter(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The limit was only read inside the log branch, so the field did nothing."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.y_max_var.set('1000')
     blank_app._update_axis()
     blank_app.root.update()
@@ -4271,9 +4308,9 @@ def test_a_typed_y_max_reaches_a_linear_scatter(blank_app: GraphPadApp) -> None:
     assert high == pytest.approx(1000.0)
 
 
-def test_the_per_series_controls_appear_only_for_a_scatter_plot(blank_app: GraphPadApp) -> None:
+def test_the_per_series_controls_appear_only_for_a_scatter_plot(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """An XY table only offers Scatter, so its per-series controls remain available."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     _show_bar_style_tab(blank_app)
     blank_app._select_row(0)
     assert blank_app.series_style_frame.winfo_manager()
@@ -4285,9 +4322,9 @@ def test_the_per_series_controls_appear_only_for_a_scatter_plot(blank_app: Graph
     assert blank_app.series_style_frame.winfo_manager()
 
 
-def test_one_series_can_be_connected_from_the_style_panel(blank_app: GraphPadApp) -> None:
+def test_one_series_can_be_connected_from_the_style_panel(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The all or nothing switch stays, and a single series is a second way to do it."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.state.config.connect_points = False
     blank_app.connect_var.set(False)
     first = blank_app.state.series_names[0]
@@ -4300,9 +4337,9 @@ def test_one_series_can_be_connected_from_the_style_panel(blank_app: GraphPadApp
     assert styles.count('-') == 1
 
 
-def test_a_series_can_be_named_from_the_style_panel(blank_app: GraphPadApp) -> None:
+def test_a_series_can_be_named_from_the_style_panel(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The per series box alone names a series, with the master switch it would need."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app._select_row(0)
     blank_app.label_series_var.set(True)
     blank_app._apply_series_style()
@@ -4311,13 +4348,13 @@ def test_a_series_can_be_named_from_the_style_panel(blank_app: GraphPadApp) -> N
     assert [text.get_text() for text in ax.texts] == [blank_app.state.series_names[0]]
 
 
-def test_naming_a_series_switches_the_labels_on(blank_app: GraphPadApp) -> None:
+def test_naming_a_series_switches_the_labels_on(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The renderer only draws a name when the master is on, so ticking one has to set it.
 
     Left off, the click would record the series and draw nothing, which is the whole of the
     reported fault: the option looked broken rather than dependent on another control.
     """
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     assert blank_app.state.config.point_labels is False
     blank_app._select_row(0)
     blank_app.label_series_var.set(True)
@@ -4327,9 +4364,9 @@ def test_naming_a_series_switches_the_labels_on(blank_app: GraphPadApp) -> None:
     assert blank_app.point_labels_var.get() is True
 
 
-def test_the_master_switch_names_every_series(blank_app: GraphPadApp) -> None:
+def test_the_master_switch_names_every_series(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """It is an all or nothing switch, so the user is not left labelling one at a time."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     names = blank_app.state.series_names
     blank_app.point_labels_var.set(True)
     blank_app._update_point_labels()
@@ -4339,8 +4376,8 @@ def test_the_master_switch_names_every_series(blank_app: GraphPadApp) -> None:
     assert {text.get_text() for text in ax.texts} == set(names)
 
 
-def test_turning_the_master_switch_off_names_none(blank_app: GraphPadApp) -> None:
-    _scatter(blank_app)
+def test_turning_the_master_switch_off_names_none(blank_app: GraphPadApp, scatter_book: Path) -> None:
+    _scatter(blank_app, scatter_book)
     blank_app.point_labels_var.set(True)
     blank_app._update_point_labels()
     blank_app.point_labels_var.set(False)
@@ -4350,9 +4387,9 @@ def test_turning_the_master_switch_off_names_none(blank_app: GraphPadApp) -> Non
     assert not blank_app.canvas.figure.axes[0].texts
 
 
-def test_naming_one_series_leaves_the_others_unnamed(blank_app: GraphPadApp) -> None:
+def test_naming_one_series_leaves_the_others_unnamed(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Labels collide when series finish together, so one can be taken back out."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     names = blank_app.state.series_names
     blank_app.point_labels_var.set(True)
     blank_app._update_point_labels()
@@ -4364,9 +4401,9 @@ def test_naming_one_series_leaves_the_others_unnamed(blank_app: GraphPadApp) -> 
     assert names[0] not in [text.get_text() for text in blank_app.canvas.figure.axes[0].texts]
 
 
-def test_unticking_a_series_does_not_switch_the_labels_off(blank_app: GraphPadApp) -> None:
+def test_unticking_a_series_does_not_switch_the_labels_off(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """Clearing the last name leaves the master on, so the switch still reads as on."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.point_labels_var.set(True)
     blank_app._update_point_labels()
     blank_app._select_row(0)
@@ -4377,9 +4414,9 @@ def test_unticking_a_series_does_not_switch_the_labels_off(blank_app: GraphPadAp
     assert blank_app.point_labels_var.get() is True
 
 
-def test_the_style_boxes_follow_the_master_switch(blank_app: GraphPadApp) -> None:
+def test_the_style_boxes_follow_the_master_switch(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The box must not be left showing a tick the graph has stopped obeying."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app._select_row(0)
     blank_app.point_labels_var.set(True)
     blank_app._update_point_labels()
@@ -4391,9 +4428,9 @@ def test_the_style_boxes_follow_the_master_switch(blank_app: GraphPadApp) -> Non
     assert blank_app.label_series_var.get() is False
 
 
-def test_the_style_boxes_reflect_the_selected_series(blank_app: GraphPadApp) -> None:
+def test_the_style_boxes_reflect_the_selected_series(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The boxes show what is in force, so ticking one that is already on is not a no-op."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.state.config.connect_points = False
     blank_app.connect_var.set(False)
     blank_app._select_row(0)
@@ -4407,9 +4444,9 @@ def test_the_style_boxes_reflect_the_selected_series(blank_app: GraphPadApp) -> 
     assert blank_app.connect_series_var.get() is True
 
 
-def test_the_labels_and_the_legend_are_independent_in_the_window(blank_app: GraphPadApp) -> None:
+def test_the_labels_and_the_legend_are_independent_in_the_window(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The names beside the points and the legend above them are separate switches."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     assert blank_app.legend_var.get() is True
     assert blank_app.point_labels_var.get() is False
     blank_app.point_labels_var.set(True)
@@ -4438,13 +4475,16 @@ def _series_box(app: GraphPadApp, index: int = 0) -> tk.Misc:
     return [child for child in app.series_style_frame.winfo_children() if child.winfo_class() == 'TCheckbutton'][index]
 
 
-def test_clicking_the_connect_box_opts_one_series_out_of_the_default(blank_app: GraphPadApp) -> None:
+def test_clicking_the_connect_box_opts_one_series_out_of_the_default(
+    blank_app: GraphPadApp,
+    scatter_book: Path,
+) -> None:
     """The default joins every series, and an individual checkbox can opt one out.
 
     A real click ensures the checkbutton wiring supports the default as well as the
     handler-level behavior.
     """
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     _show_bar_style_tab(blank_app)
     blank_app._select_row(0)
     name = blank_app.state.series_names[0]
@@ -4456,14 +4496,14 @@ def test_clicking_the_connect_box_opts_one_series_out_of_the_default(blank_app: 
     assert [line.get_linestyle() for line in blank_app.canvas.figure.axes[0].lines].count('-') == len(other_names)
 
 
-def test_clicking_the_label_box_names_that_series(blank_app: GraphPadApp) -> None:
+def test_clicking_the_label_box_names_that_series(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """A real click with the master switch untouched, which is the reported fault exactly.
 
     The master is left off on purpose: with it on the box is already ticked for every
     series, so the click would untick rather than name, and the path a user actually
     takes would go unproven.
     """
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     _show_bar_style_tab(blank_app)
     assert blank_app.state.config.point_labels is False
     blank_app._select_row(0)
@@ -4475,9 +4515,9 @@ def test_clicking_the_label_box_names_that_series(blank_app: GraphPadApp) -> Non
     assert [text.get_text() for text in blank_app.canvas.figure.axes[0].texts] == [name]
 
 
-def test_the_per_series_boxes_are_absent_with_nothing_selected(blank_app: GraphPadApp) -> None:
+def test_the_per_series_boxes_are_absent_with_nothing_selected(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """They act on the highlighted series, so with none highlighted there is nothing to act on."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     _show_bar_style_tab(blank_app)
     assert not blank_app.series_style_frame.winfo_manager()
     blank_app._select_row(0)
@@ -4485,9 +4525,9 @@ def test_the_per_series_boxes_are_absent_with_nothing_selected(blank_app: GraphP
     assert blank_app.series_style_frame.winfo_manager()
 
 
-def test_a_click_with_nothing_selected_changes_nothing(blank_app: GraphPadApp) -> None:
+def test_a_click_with_nothing_selected_changes_nothing(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """The box used to tick while the graph stayed put, which reads as a broken control."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     _show_bar_style_tab(blank_app)
     blank_app._select_row(0)
     blank_app.root.update()
@@ -4500,9 +4540,9 @@ def test_a_click_with_nothing_selected_changes_nothing(blank_app: GraphPadApp) -
     assert blank_app.connect_series_var.get() is False
 
 
-def test_the_boxes_come_back_unticked_when_the_selection_empties(blank_app: GraphPadApp) -> None:
+def test_the_boxes_come_back_unticked_when_the_selection_empties(blank_app: GraphPadApp, scatter_book: Path) -> None:
     """A tick left behind for a series that is no longer highlighted is a lie about the graph."""
-    _scatter(blank_app)
+    _scatter(blank_app, scatter_book)
     blank_app.state.config.connect_points = False
     blank_app.connect_var.set(False)
     _show_bar_style_tab(blank_app)
