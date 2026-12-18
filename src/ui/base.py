@@ -265,12 +265,6 @@ class _AppBase:
     def _sync_from_state(self) -> None:
         """Push the state onto every widget without the widgets reading as a user edit."""
 
-    def _sync_appearance(self) -> None:
-        """Refresh the Appearance tab fields from the state."""
-
-    def _sync_axes(self) -> None:
-        """Refresh the Axes & Scale tab fields from the state."""
-
     def _refresh_list(self) -> None:
         """Rebuild the sample list from the state."""
 
@@ -437,14 +431,6 @@ class _AppBase:
 
         Args:
             panel: The Appearance tab frame.
-
-        """
-
-    def _build_preview_tab(self, tab: ttk.Frame) -> None:
-        """Create the tab holding how the data preview reads.
-
-        Args:
-            tab: The Data preview tab frame.
 
         """
 

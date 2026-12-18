@@ -135,25 +135,17 @@ class _TabManager:
             return self._name_to_frame[key]
         raise tk.TclError(f'unknown widget name: {name}')
 
-    def current_tab(self) -> str:
-        """Return the currently selected tab name."""
-        return self._current_tab
-
     def set_current_tab(self, name: str) -> None:
         """Set the currently selected tab name."""
         self._current_tab = name
 
     def update_tab_style(self) -> None:
         """Update button styles to show which tab is active."""
-        for i, (name, btn) in enumerate(zip(self._tab_names, self._tabs)):
+        for _, (name, btn) in enumerate(zip(self._tab_names, self._tabs)):
             if name == self._current_tab:
                 btn.state(['pressed'])
             else:
                 btn.state(['!pressed'])
-
-    def _tab_frames(self) -> dict[str, tk.Frame]:
-        """Return the content frames dict."""
-        return self._tab_frames
 
 
 class ShellMixin(_AppBase):

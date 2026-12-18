@@ -924,13 +924,6 @@ class DataPaneMixin(_AppBase):
         self.decimals_var.set('' if chosen is None else str(chosen))
         self.sheet.set_decimals(chosen)
 
-    def _build_preview_tab(self, tab: ttk.Frame) -> None:
-        """Do nothing: the Data preview tab was removed from the panel.
-
-        Decimal places now live in File → Preferences → Data. This method is kept
-        only as a no-op so any lingering caller does not raise.
-        """
-
     def _update_preview_decimals(self, _event: object = None) -> None:
         """Round what the data preview prints, or show the sheet exactly when empty.
 

@@ -59,10 +59,6 @@ def _positive_length(text: str, previous: float) -> float:
 class AxisTabMixin(_AppBase):
     """The names, scales, ranges and fonts of the graph axes."""
 
-    def _sync_axes(self) -> None:
-        """Compatibility alias for the renamed Axes & Scale tab."""
-        self._sync_axis()
-
     def _build_axes_tab(self, tab: ttk.Frame) -> None:
         """Compatibility alias for the renamed Axes & Scale tab."""
         self._build_axis_tab(tab)

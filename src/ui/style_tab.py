@@ -71,10 +71,6 @@ FIELD_BORDER = '#9a9a9a'
 class StyleTabMixin(_AppBase):
     """How the marks are drawn: their shape, their fill and the colours they carry."""
 
-    def _sync_appearance(self) -> None:
-        """Compatibility alias for the renamed Appearance tab."""
-        self._sync_style()
-
     def _sync_visibility(self) -> None:
         """Show bar-only controls (error bars, outline width, grouped layout) for bar-like charts."""
         is_scatter = self.state.config.chart == 'scatter'

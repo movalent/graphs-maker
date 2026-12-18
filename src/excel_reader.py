@@ -242,20 +242,6 @@ def _numbers_below(table: pd.DataFrame, column: int, start: int = 1) -> int:
     return sum(cell_number(value) is not None for value in table.iloc[start:, column].tolist())
 
 
-def _numbers_in_row(table: pd.DataFrame, row: int) -> int:
-    """Return how many cells of a row hold a number.
-
-    Args:
-        table: The trimmed worksheet table.
-        row: Zero based worksheet row to count.
-
-    Returns:
-        The number of numeric cells.
-
-    """
-    return sum(cell_number(value) is not None for value in table.iloc[row, :].tolist())
-
-
 def _x_values_below(table: pd.DataFrame, column: int, start: int = 1) -> int:
     """Return how many cells below ``start`` hold a numeric or date/time x value."""
     return sum(cell_x_value(value) is not None for value in table.iloc[start:, column].tolist())
