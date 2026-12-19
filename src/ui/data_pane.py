@@ -279,18 +279,45 @@ class DataPaneMixin(_AppBase):
         box = ttk.Frame(body)
         body.add(box, weight=0)
         ttk.Separator(box, orient=tk.HORIZONTAL).pack(fill=tk.X)
+
+        # Caption bar with label on left, help button on right
+        caption_bar = ttk.Frame(box)
+        caption_bar.pack(fill=tk.X, padx=4, pady=(3, 0))
+
         self.sheet_caption = ttk.Label(
-            box,
+            caption_bar,
             text='No file loaded',
             font=('Segoe UI', 8),
             foreground='#666666',
         )
-        self.sheet_caption.pack(anchor=tk.W, padx=4, pady=(3, 0))
+        self.sheet_caption.pack(side=tk.LEFT)
+
+        help_btn = ttk.Button(
+            caption_bar,
+            text='?',
+            width=3,
+            command=self._show_help_dialog,
+        )
+        help_btn.pack(side=tk.RIGHT)
+        # Tooltip-like binding
+        def _enter(e):
+            help_btn.configure(text='?')
+        def _leave(e):
+            help_btn.configure(text='?')
+        help_btn.bind('<Enter>', _enter)
+        help_btn.bind('<Leave>', _leave)
+
         self.sheet = SheetView(box, self._on_sheet_changed, self._on_sheet_cell_edited)
         self.sheet._on_cell_edit_batch = self._on_sheet_cell_edited_batch
         self.sheet.pack(fill=tk.BOTH, expand=True, padx=4, pady=(2, 4))
         self._preview_row_offset = 0
         self._source_table: pd.DataFrame | None = None
+
+    def _show_help_dialog(self) -> None:
+        """Show the data pane shortcuts help dialog."""
+        from src.ui.help_dialog import show_help_dialog
+        show_help_dialog(self.root)
+
     def _sync_sheet_pane(self) -> None:
         """Show the loaded worksheet in the preview and mark what is being plotted.
 

@@ -194,10 +194,18 @@ class SheetView(ttk.Frame):
 
         self.canvas.bind('<Configure>', lambda _e: self._draw())
         self.canvas.bind('<Button-1>', self._on_click)
+        self.canvas.bind('<B1-Motion>', self._on_drag)
+        self.canvas.bind('<ButtonRelease-1>', self._on_release)
         self.canvas.bind('<Double-Button-1>', self._on_double_click)
         self.canvas.bind('<Motion>', self._on_motion)
         self.canvas.bind('<Control-v>', self._on_paste)
         self.canvas.bind('<Command-v>', self._on_paste)  # Mac
+        self.canvas.bind('<Control-c>', self._on_copy)
+        self.canvas.bind('<Command-c>', self._on_copy)  # Mac
+        self.canvas.bind('<KeyPress>', self._on_key_press)
+        self.canvas.bind('<Control-a>', self._on_select_all)
+        self.canvas.bind('<Command-a>', self._on_select_all)  # Mac
+        self.canvas.bind('<Escape>', self._on_escape)
 
         self._active_editor: tk.Entry | None = None
         self._edit_row: int | None = None
@@ -206,6 +214,9 @@ class SheetView(ttk.Frame):
         self._canvas_edit_binding: str | None = None
         # Track the last clicked cell for paste targeting
         self._selection_start: tuple[int, int] | None = None
+        # Multi-cell selection support
+        self._selection_end: tuple[int, int] | None = None
+        self._selecting: bool = False
         # Optional batch edit callback for multi-cell paste
         self._on_cell_edit_batch: Callable[[list[tuple[int, int, str]]], None] | None = None
         self._draw()
@@ -454,9 +465,27 @@ class SheetView(ttk.Frame):
         top = COLUMN_HEADER_HEIGHT + row * CELL_HEIGHT
         is_x = self._mode == 'x_and_y' and self.x_row == row
         face = ROW_SELECTED_FACE if is_x else GRID_FACE
+
+        # Check if this row has any selected cells
+        bounds = self._get_selection_bounds()
+        has_selection = bounds is not None and bounds[0] <= row <= bounds[2]
+
         for column in range(LABEL_COLUMN + 1, columns):
             left = ROW_HEADER_WIDTH + (column - LABEL_COLUMN - 1) * CELL_WIDTH
-            self.canvas.create_rectangle(left, top, left + CELL_WIDTH, top + CELL_HEIGHT, fill=face, outline=GRID_LINE)
+
+            # Determine cell appearance
+            cell_face = face
+            cell_outline = GRID_LINE
+
+            if has_selection and bounds[1] <= column <= bounds[3]:
+                # Selected cell - light blue background with blue border
+                cell_face = '#cce5ff'
+                cell_outline = '#0078d7'
+            elif self._selection_start is not None and row == self._selection_start[0] and column == self._selection_start[1]:
+                # Single paste target (when no multi-selection) - blue border only
+                cell_outline = '#0078d7'
+
+            self.canvas.create_rectangle(left, top, left + CELL_WIDTH, top + CELL_HEIGHT, fill=cell_face, outline=cell_outline)
             self.canvas.create_text(
                 left + 4.0,
                 top + CELL_HEIGHT / 2,
@@ -465,15 +494,6 @@ class SheetView(ttk.Frame):
                 fill=CELL_TEXT,
                 font=CELL_FONT,
             )
-        # Draw paste target highlight (blue border) after all cells
-        if self._selection_start is not None and row == self._selection_start[0]:
-            col = self._selection_start[1]
-            if LABEL_COLUMN < col < columns:
-                left = ROW_HEADER_WIDTH + (col - LABEL_COLUMN - 1) * CELL_WIDTH
-                self.canvas.create_rectangle(
-                    left, top, left + CELL_WIDTH, top + CELL_HEIGHT,
-                    outline='#0078d7', width=2, fill=''
-                )
 
     def _draw_headers(self, rows: int, columns: int) -> None:
         """Draw the column headings and the row numbers, highlighting the chosen ones.
@@ -560,6 +580,7 @@ class SheetView(ttk.Frame):
         The click is translated back into a cell through the canvas scroll offset, so a
         click on a heading still picks the column under the pointer once the grid has been
         scrolled sideways. Clicking a data cell sets the paste target position.
+        Shift+Click extends the selection from the anchor.
 
         Args:
             event: The mouse click, with coordinates relative to the canvas.
@@ -576,16 +597,78 @@ class SheetView(ttk.Frame):
             if left >= ROW_HEADER_WIDTH and LABEL_COLUMN < column < self.table.shape[1]:
                 self.toggle_column(column)
             self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
+            self._clear_selection()
             return
-        # Click in data area - set paste target
+        # Click in data area - set paste target or extend selection
         if left >= ROW_HEADER_WIDTH:
             row = int((top - COLUMN_HEADER_HEIGHT) // CELL_HEIGHT)
             col = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
             max_row = min(len(self.table.index), MAX_PREVIEW_ROWS)
             if 0 <= row < max_row and col < self.table.shape[1]:
-                self._selection_start = (row, col)
+                # Check for Shift modifier to extend selection
+                shift_pressed = bool(event.state & 0x0001)
+                if shift_pressed and self._selection_start is not None:
+                    # Extend selection from anchor to clicked cell
+                    self._selection_end = (row, col)
+                else:
+                    # New selection anchor
+                    self._selection_start = (row, col)
+                    self._selection_end = (row, col)
+                    self._selecting = True  # Enable drag
                 self._draw()  # Redraw to show selection highlight
                 self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
+
+    def _on_drag(self, event: tk.Event[tk.Misc]) -> None:
+        """Extend selection while dragging."""
+        if self.table is None or not self._selecting:
+            return
+        left = self.canvas.canvasx(event.x)
+        top = self.canvas.canvasy(event.y)
+        if left < ROW_HEADER_WIDTH or top < COLUMN_HEADER_HEIGHT:
+            return
+        row = int((top - COLUMN_HEADER_HEIGHT) // CELL_HEIGHT)
+        col = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+        max_row = min(len(self.table.index), MAX_PREVIEW_ROWS)
+        if 0 <= row < max_row and col < self.table.shape[1]:
+            self._selection_end = (row, col)
+            self._draw()  # Redraw to show updated selection
+
+    def _on_release(self, event: tk.Event[tk.Misc]) -> None:
+        """End drag selection."""
+        self._selecting = False
+
+    # -- selection helpers ---------------------------------------------------------
+
+    def _get_selection_bounds(self) -> tuple[int, int, int, int] | None:
+        """Return (min_row, min_col, max_row, max_col) of selection, or None."""
+        if self._selection_start is None or self._selection_end is None:
+            return None
+        r1, c1 = self._selection_start
+        r2, c2 = self._selection_end
+        return (min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2))
+
+    def _is_cell_selected(self, row: int, col: int) -> bool:
+        """Check if cell is within selection bounds."""
+        bounds = self._get_selection_bounds()
+        if bounds is None:
+            return False
+        r1, c1, r2, c2 = bounds
+        return r1 <= row <= r2 and c1 <= col <= c2
+
+    def _get_selected_cells(self) -> list[tuple[int, int]]:
+        """Return list of all selected (row, col) tuples."""
+        bounds = self._get_selection_bounds()
+        if bounds is None:
+            return []
+        r1, c1, r2, c2 = bounds
+        return [(r, c) for r in range(r1, r2 + 1) for c in range(c1, c2 + 1)]
+
+    def _clear_selection(self) -> None:
+        """Clear multi-cell selection, keep paste target."""
+        self._selection_end = None
+        self._selecting = False
+        self._draw()
+
     def _on_motion(self, event: tk.Event[tk.Misc]) -> None:
         """Change cursor to indicate editable cells on hover."""
         if self.table is None or self._active_editor is not None:
@@ -615,6 +698,7 @@ class SheetView(ttk.Frame):
             and col < self.table.shape[1]
             and self._is_editable_cell(row, col)
         ):
+            self._clear_selection()
             self._start_edit(row, col)
         self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
 
@@ -680,6 +764,7 @@ class SheetView(ttk.Frame):
         row, column = self._edit_row, self._edit_col
         changed = new_text != self._original_value
         self._cleanup_editor()
+        self._clear_selection()
         if changed:
             if self._on_cell_edit is not None:
                 self._on_cell_edit(row, column, new_text)
@@ -691,16 +776,21 @@ class SheetView(ttk.Frame):
     def _cancel_edit(self, event: object = None) -> str | None:
         """Discard changes and remove editor."""
         self._cleanup_editor()
+        self._clear_selection()
         self._draw()
         return 'break' if event is not None else None
 
     def _get_paste_target(self) -> tuple[int, int] | None:
         """Return (row, col) where paste should start, or None if no valid target.
 
-        Priority: active editor position > last clicked cell.
+        Priority: active editor position > selection end (active cell) > selection start (anchor).
         """
         if self._edit_row is not None and self._edit_col is not None:
             return (self._edit_row, self._edit_col)
+        # When there's a multi-cell selection, use the "active" cell (selection_end)
+        # for cursor positioning, as that's the cell that was clicked last.
+        if self._selection_end is not None and self._selection_end != self._selection_start:
+            return self._selection_end
         return self._selection_start
 
     def _parse_clipboard_grid(self, text: str) -> list[list[str]]:
@@ -713,9 +803,8 @@ class SheetView(ttk.Frame):
         return [row.split('\t') for row in rows]
 
     def _on_paste(self, event: tk.Event[tk.Misc]) -> str | None:
-        """Paste clipboard data at the current cursor/selection position."""
-        target = self._get_paste_target()
-        if target is None or self.table is None:
+        """Paste clipboard data - fills selection if multiple cells selected."""
+        if self.table is None:
             return 'break'
         try:
             text = self.clipboard_get()
@@ -728,22 +817,44 @@ class SheetView(ttk.Frame):
         if not grid or not grid[0]:
             return 'break'
 
+        selected_cells = self._get_selected_cells()
+
+        if len(selected_cells) > 1:
+            # MULTI-CELL SELECTION: Fill all selected cells
+            if len(grid) == 1 and len(grid[0]) == 1:
+                # Single value in clipboard - fill all selected cells
+                value = grid[0][0]
+                edits = [(r, c, value) for r, c in selected_cells]
+            else:
+                # Grid in clipboard - tile across selection
+                edits = self._tile_grid_to_selection(grid, selected_cells)
+        else:
+            # SINGLE CELL: Original behavior - paste grid at target
+            target = self._get_paste_target()
+            if target is None:
+                return 'break'
+            edits = self._apply_grid_at_target(grid, target)
+
+        if edits:
+            self._apply_edits(edits)
+
+        return 'break'
+
+    def _apply_grid_at_target(self, grid: list[list[str]], target: tuple[int, int]) -> list[tuple[int, int, str]]:
+        """Apply clipboard grid at target position (original paste behavior)."""
         start_row, start_col = target
         n_rows = len(grid)
         n_cols = len(grid[0])
 
-        # Validate bounds
         max_row = min(len(self.table.index), MAX_PREVIEW_ROWS)
         max_col = self.table.shape[1]
         if start_row >= max_row or start_col >= max_col:
-            return 'break'
+            return []
 
-        # Truncate if paste exceeds grid
         n_rows = min(n_rows, max_row - start_row)
         n_cols = min(n_cols, max_col - start_col)
         grid = [row[:n_cols] for row in grid[:n_rows]]
 
-        # Apply all edits to the table
         edits: list[tuple[int, int, str]] = []
         for dr, row_data in enumerate(grid):
             for dc, cell_text_val in enumerate(row_data):
@@ -751,18 +862,137 @@ class SheetView(ttk.Frame):
                 if 0 <= r < max_row and c < max_col:
                     self.table.iat[r, c] = cell_text_val
                     edits.append((r, c, cell_text_val))
+        return edits
 
-        if edits:
-            # Use batch callback if available, otherwise fall back to single edit callback
+    def _tile_grid_to_selection(self, grid: list[list[str]],
+                                 selected_cells: list[tuple[int, int]]) -> list[tuple[int, int, str]]:
+        """Tile clipboard grid across selection (Excel-like behavior)."""
+        edits = []
+        n_grid_rows = len(grid)
+        n_grid_cols = len(grid[0])
+
+        bounds = self._get_selection_bounds()
+        if bounds is None:
+            return edits
+        r1, c1, r2, c2 = bounds
+
+        selected_cells = sorted(selected_cells)
+
+        for r, c in selected_cells:
+            rel_row = r - r1
+            rel_col = c - c1
+
+            grid_row = rel_row % n_grid_rows
+            grid_col = rel_col % n_grid_cols
+
+            self.table.iat[r, c] = grid[grid_row][grid_col]
+            edits.append((r, c, grid[grid_row][grid_col]))
+
+        return edits
+
+    def _apply_edits(self, edits: list[tuple[int, int, str]]) -> None:
+        """Apply edits to table and notify callbacks."""
+        if not edits:
+            return
+
+        max_row = min(len(self.table.index), MAX_PREVIEW_ROWS)
+        max_col = self.table.shape[1]
+
+        valid_edits = []
+        for r, c, val in edits:
+            if 0 <= r < max_row and c < max_col:
+                self.table.iat[r, c] = val
+                valid_edits.append((r, c, val))
+
+        if valid_edits:
             if self._on_cell_edit_batch is not None:
-                self._on_cell_edit_batch(edits)
+                self._on_cell_edit_batch(valid_edits)
             elif self._on_cell_edit is not None:
-                # Fallback: fire single edits (less efficient but works)
-                for r, c, val in edits:
+                for r, c, val in valid_edits:
                     self._on_cell_edit(r, c, val)
             else:
                 self._draw()
 
+    def _on_copy(self, event: tk.Event[tk.Misc]) -> str | None:
+        """Copy selected cells to clipboard as TSV."""
+        cells = self._get_selected_cells()
+        if not cells or self.table is None:
+            return 'break'
+
+        bounds = self._get_selection_bounds()
+        if bounds is None:
+            return 'break'
+        r1, c1, r2, c2 = bounds
+
+        rows_data = []
+        for r in range(r1, r2 + 1):
+            row_data = []
+            for c in range(c1, c2 + 1):
+                row_data.append(cell_text(self.table.iat[r, c]))
+            rows_data.append('\t'.join(row_data))
+
+        tsv_text = '\n'.join(rows_data)
+
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(tsv_text)
+        except tk.TclError:
+            pass
+
+        return 'break'
+
+    def _on_key_press(self, event: tk.Event[tk.Misc]) -> str | None:
+        """Handle arrow keys for navigation and Shift+Arrow for selection."""
+        if self.table is None or self._active_editor is not None:
+            return None
+
+        pos = self._get_paste_target()
+        if pos is None:
+            return None
+
+        row, col = pos
+        max_row = min(len(self.table.index), MAX_PREVIEW_ROWS) - 1
+        max_col = self.table.shape[1] - 1
+        shift = bool(event.state & 0x0001)
+
+        new_row, new_col = row, col
+        if event.keysym == 'Up':
+            new_row = max(row - 1, 0)
+        elif event.keysym == 'Down':
+            new_row = min(row + 1, max_row)
+        elif event.keysym == 'Left':
+            new_col = max(col - 1, LABEL_COLUMN + 1)
+        elif event.keysym == 'Right':
+            new_col = min(col + 1, max_col)
+        else:
+            return None
+
+        if shift:
+            if self._selection_start is None:
+                self._selection_start = (row, col)
+            self._selection_end = (new_row, new_col)
+        else:
+            self._selection_start = (new_row, new_col)
+            self._selection_end = (new_row, new_col)
+
+        self._draw()
+        self.canvas.focus_set()
+        return 'break'
+
+    def _on_select_all(self, event: tk.Event[tk.Misc]) -> str | None:
+        """Select all data cells."""
+        if self.table is None:
+            return 'break'
+        max_row = min(len(self.table.index), MAX_PREVIEW_ROWS) - 1
+        max_col = self.table.shape[1] - 1
+        self._selection_start = (0, LABEL_COLUMN + 1)
+        self._selection_end = (max_row, max_col)
+        self._draw()
+        return 'break'
+
+    def _on_escape(self, event: tk.Event[tk.Misc]) -> str | None:
+        """Clear selection on Escape."""
+        self._clear_selection()
         return 'break'
 
     def _cleanup_editor(self) -> None:

@@ -204,8 +204,29 @@ class ShellMixin(_AppBase):
         file_menu.add_separator()
         file_menu.add_command(label='Exit', command=self.root.destroy)
         menu.add_cascade(label='File', menu=file_menu)
+
+        # Help menu
+        help_menu = tk.Menu(menu, tearoff=False)
+        help_menu.add_command(
+            label='Data Pane Shortcuts…',
+            command=self._show_help_dialog,
+            accelerator='F1',
+        )
+        menu.add_cascade(label='Help', menu=help_menu)
+
         self.root.configure(menu=menu)
         self.root.bind('<Control-comma>', self._preferences_shortcut)
+        self.root.bind('<F1>', self._help_shortcut)
+
+    def _help_shortcut(self, _event: tk.Event[tk.Misc]) -> str:
+        """Open help dialog from F1 without allowing the key to reach another control."""
+        self._show_help_dialog()
+        return 'break'
+
+    def _show_help_dialog(self) -> None:
+        """Show the data pane shortcuts help dialog."""
+        from src.ui.help_dialog import show_help_dialog
+        show_help_dialog(self.root)
 
     def _preferences_shortcut(self, _event: tk.Event[tk.Misc]) -> str:
         """Open Preferences from Ctrl+, without allowing the key to reach another control."""
