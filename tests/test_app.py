@@ -2892,7 +2892,7 @@ def test_data_preview_can_be_resized_with_the_pane_divider(app: GraphPadApp) -> 
     initial_preview_height = preview_pane.winfo_height()
     initial_graph_height = app._canvas_area.winfo_height()
     sash_position = app._main_panes.sashpos(0)
-    assert initial_preview_height == pytest.approx(190, abs=8)
+    assert initial_preview_height == pytest.approx(300, abs=8)
 
     x = app._main_panes.winfo_width() // 2
     app._main_panes.event_generate('<ButtonPress-1>', x=x, y=sash_position + 2)

@@ -20,10 +20,10 @@ import argparse
 import os
 import sys
 import tkinter as tk
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from tkinter import filedialog, ttk
 from tkinter import font as tkfont
-from tkinter import ttk
 
 # Running this file directly, as ``python src/app.py``, puts src/ on sys.path instead of
 # the project root, so the ``src`` package would not be importable. Adding the parent
@@ -159,7 +159,12 @@ class GraphPadApp(
 
         self.root = tk.Tk()
         self.root.title('GraphPad Prism style graph')
-        self.root.geometry('1100x720')
+        # Open full screen so the graph and both panes have room to breathe.
+        # The window is not mapped until mainloop() starts, so there is no flashing
+        # before the startup dialog is shown.
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+        self.root.geometry(f'{screen_width}x{screen_height}+0+0')
         self.root.minsize(self.preferences.panel_width + MIN_CANVAS_WIDTH, MIN_WINDOW_HEIGHT)
         self.root.bind('<Control-z>', self._undo_shortcut)
         self.root.bind('<Control-y>', self._redo_shortcut)
@@ -283,6 +288,70 @@ class GraphPadApp(
         self.root.mainloop()
 
 
+def _startup_choice(parent: tk.Tk, on_pick: Callable[[str | None], None]) -> tk.Toplevel:
+    """Show the startup dialog modally, calling ``on_pick`` with the user's choice.
+
+    The dialog is modal (grab) and transient over ``parent``. ``on_pick`` is invoked from a
+    button command while the event loop is running, so it can safely destroy the dialog and
+    either show the main window or exit the application.
+
+    Args:
+        parent: The application root window.
+        on_pick: Called with one of ``'bar'``, ``'bar_grouped'``, ``'open_file'``, or
+            ``None`` when the user cancels or closes the dialog.
+
+    Returns:
+        The dialog ``Toplevel`` widget.
+
+    """
+    dialog = tk.Toplevel(parent)
+    dialog.title('GraphPad Prism style graph')
+    dialog.transient(parent)
+    dialog.resizable(False, False)
+
+    ttk.Label(
+        dialog,
+        text='How would you like to start?',
+        padding=(20, 16, 20, 0),
+    ).pack()
+
+    buttons = ttk.Frame(dialog, padding=(20, 12, 20, 16))
+    buttons.pack()
+
+    def pick(choice: str | None) -> None:
+        on_pick(choice)
+        dialog.destroy()
+
+    ttk.Button(
+        buttons,
+        text='Empty bar graph',
+        command=lambda: pick('bar'),
+        width=22,
+    ).pack(pady=3)
+    ttk.Button(
+        buttons,
+        text='Empty bar-grouped graph',
+        command=lambda: pick('bar_grouped'),
+        width=22,
+    ).pack(pady=3)
+    ttk.Button(
+        buttons,
+        text='Open Excel file…',
+        command=lambda: pick('open_file'),
+        width=22,
+    ).pack(pady=3)
+    ttk.Button(
+        buttons,
+        text='Cancel',
+        command=lambda: pick(None),
+        width=22,
+    ).pack(pady=(3, 0))
+
+    dialog.grab_set()
+    dialog.deiconify()
+    return dialog
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the interactive window.
 
@@ -294,10 +363,47 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     """
     args = build_parser().parse_args(argv)
+    # When a file is given on the command line, load it straight away without prompting.
+    if args.input is not None:
+        app = GraphPadApp(output_hint=args.output)
+        if not app.load_file(args.input):
+            app.root.destroy()
+            return 1
+        app.root.deiconify()
+        app.run()
+        return 0
+
+    # No input file: build the window, show the startup dialog, then run the event loop.
     app = GraphPadApp(output_hint=args.output)
-    if args.input is not None and not app.load_file(args.input):
-        app.root.destroy()
-        return 1
+
+    def on_startup_choice(choice: str | None) -> None:
+        if choice is None:
+            startup_dialog.destroy()
+            app.root.destroy()
+            return
+        if choice == 'open_file':
+            chosen = filedialog.askopenfilename(
+                parent=app.root,
+                title='Open Excel file',
+                initialdir=app.last_input_dir,
+                filetypes=[('Excel workbooks', '*.xlsx *.xlsm'), ('All files', '*.*')],
+            )
+            if not chosen:
+                startup_dialog.destroy()
+                app.root.destroy()
+                return
+            if not app.load_file(Path(chosen)):
+                startup_dialog.destroy()
+                app.root.destroy()
+                return
+        elif choice == 'bar_grouped':
+            app.state.config.grouped_layout = True
+            app.redraw(mark_dirty=False)
+        # 'bar' needs nothing extra: EMPTY_DATASET already defaults to a bar graph.
+        startup_dialog.destroy()
+        app.root.deiconify()
+
+    startup_dialog = _startup_choice(app.root, on_startup_choice)
     app.run()
     return 0
 

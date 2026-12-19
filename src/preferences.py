@@ -46,6 +46,7 @@ class Preferences:
     default_export_dpi: int = 300
     default_transparent_background: bool = False
     panel_width: int = 300
+    preview_pane_height: int = 300
     ui_font_family: str = 'Segoe UI'
     ui_font_size: int = 8
     default_input_dir: str = ''
@@ -195,6 +196,7 @@ def _validators() -> dict[str, Callable[[object], bool]]:
         'default_export_dpi': integer_between(72, 1200),
         'default_transparent_background': is_bool,
         'panel_width': integer_between(240, 600),
+        'preview_pane_height': integer_between(100, 1200),
         'ui_font_family': is_nonempty_text,
         'ui_font_size': integer_between(6, 24),
         'default_input_dir': is_text,

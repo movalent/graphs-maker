@@ -69,9 +69,10 @@ MODIFIER_KEYS = frozenset({'ctrl', 'control', 'shift'})
 # A window opened before a file is chosen still needs a dataset, so there is something to
 # draw and the panel can be built and tested without a workbook.
 EMPTY_DATASET = Dataset(samples=())
-# Starting height of the data preview below the graph. The user can drag the divider to
-# change it, and the grid scrolls inside the preview.
-SHEET_PANE_HEIGHT = 190
+# Default starting height of the data preview below the graph. The user can drag the divider
+# to change it, and the grid scrolls inside the preview. The preferred height can be tuned in
+# Preferences -> Data and overrides this default.
+DEFAULT_SHEET_PANE_HEIGHT = 190
 
 
 class DataPaneMixin(_AppBase):
@@ -110,16 +111,24 @@ class DataPaneMixin(_AppBase):
             event: The resize event for the graph and preview panes.
 
         """
-        if not self._sheet_pane_sized and event.height > SHEET_PANE_HEIGHT:
+        if not self._sheet_pane_sized and event.height > self._sheet_pane_height():
             self._main_panes.after_idle(self._set_initial_sheet_pane_height)
 
+    def _sheet_pane_height(self) -> int:
+        """Return the configured data preview pane height, falling back to the default.
+
+        The height can be tuned in Preferences -> Data.
+        """
+        return getattr(self.preferences, 'preview_pane_height', DEFAULT_SHEET_PANE_HEIGHT)
+
     def _set_initial_sheet_pane_height(self) -> None:
-        """Place the divider so the preview starts at its default height."""
+        """Place the divider so the preview starts at its configured height."""
         if self._sheet_pane_sized:
             return
         height = self._main_panes.winfo_height()
-        if height > SHEET_PANE_HEIGHT:
-            self._main_panes.sashpos(0, height - SHEET_PANE_HEIGHT)
+        pane_height = self._sheet_pane_height()
+        if height > pane_height:
+            self._main_panes.sashpos(0, height - pane_height)
             self._sheet_pane_sized = True
     def _size_to_canvas(self, figure: Figure, width: int, height: int) -> None:
         """Centre the figure and shrink it uniformly only when the canvas is too small.

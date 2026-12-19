@@ -145,6 +145,18 @@ class PreferencesDialog:
             wraplength=400,
         ).pack(anchor=tk.W, pady=(4, 0))
 
+        self._number(
+            data,
+            'Data preview pane height (pixels)',
+            'preview_pane_height',
+            preferences.preview_pane_height,
+        )
+        ttk.Label(
+            data,
+            text='Starting height of the data preview below the graph. The divider can still be dragged.',
+            wraplength=400,
+        ).pack(anchor=tk.W, pady=(4, 0))
+
         self._check(
             behavior, 'Automatically refresh graph preview', 'auto_refresh_preview', preferences.auto_refresh_preview
         )
@@ -288,7 +300,7 @@ class PreferencesDialog:
             values['preview_decimals'] = value
         else:
             values['preview_decimals'] = None
-        for name in ('default_export_dpi', 'panel_width', 'ui_font_size', 'undo_history_limit'):
+        for name in ('default_export_dpi', 'panel_width', 'ui_font_size', 'undo_history_limit', 'preview_pane_height'):
             values[name] = int(str(values[name]))
         values.update({name: variable.get() for name, variable in self._booleans.items()})
         if not 0 <= float(str(values['default_jitter'])) <= 1:
