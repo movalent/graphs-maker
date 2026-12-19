@@ -287,6 +287,7 @@ class DataPaneMixin(_AppBase):
         )
         self.sheet_caption.pack(anchor=tk.W, padx=4, pady=(3, 0))
         self.sheet = SheetView(box, self._on_sheet_changed, self._on_sheet_cell_edited)
+        self.sheet._on_cell_edit_batch = self._on_sheet_cell_edited_batch
         self.sheet.pack(fill=tk.BOTH, expand=True, padx=4, pady=(2, 4))
         self._preview_row_offset = 0
         self._source_table: pd.DataFrame | None = None
@@ -567,6 +568,69 @@ class DataPaneMixin(_AppBase):
         self._on_row_selected(_SYNTHETIC_EVENT)
         self._describe_column_selection()
         self.redraw()
+
+    def _on_sheet_cell_edited_batch(self, edits: list[tuple[int, int, str]]) -> None:
+        """Apply multiple cell edits at once, then rebuild dataset and redraw once."""
+        if self.syncing or self.input_path is None:
+            return
+        table = self._source_table if self._source_table is not None else self.sheet.table
+        if table is None:
+            return
+
+        # Apply all edits to source table
+        previous_edits = {
+            (edit_row, edit_column): value for edit_row, edit_column, value in self.state.preview_edits
+        }
+        edits_dict = dict(previous_edits)
+        candidate = table.copy(deep=True)
+
+        for row, col, text in edits:
+            source_row = row - self._preview_row_offset
+            if 0 <= source_row < len(candidate.index) and 0 <= col < candidate.shape[1]:
+                candidate.iat[source_row, col] = text
+                edits_dict[(source_row, col)] = text
+
+        # Rebuild dataset from modified table
+        if self.state.config.chart == 'scatter':
+            self.state.set_preview_edits(edits_dict)
+            if not self._update_xy_from_table(candidate):
+                self.state.set_preview_edits(previous_edits)
+                return
+            self.sheet.set_table(candidate)
+        else:
+            layout = self._layout_from_roles(candidate)
+            if layout is None:
+                return
+            try:
+                dataset = read_dataset_from_table(candidate, self.input_path, layout, self.sheet.columns)
+            except (ExcelLayoutError, ValueError):
+                return
+            if not dataset.samples:
+                return
+
+            self.state.set_preview_edits(edits_dict)
+            if len(self.state.dataset.samples) == len(dataset.samples):
+                renamed = {
+                    previous.name: current.name
+                    for previous, current in zip(self.state.dataset.samples, dataset.samples, strict=True)
+                }
+                self.state.config.sample_order = tuple(
+                    renamed.get(name, name) for name in self.state.config.sample_order
+                )
+            self.state.replace_dataset(dataset)
+            self.state.set_columns(self.sheet.columns)
+            self._source_table = candidate
+            self._sync_group_preview()
+            self._refresh_list()
+            self._refresh_groups()
+
+        self._on_row_selected(_SYNTHETIC_EVENT)
+        if self.state.config.chart != 'scatter':
+            self._describe_column_selection()
+        else:
+            self._describe_scatter_selection()
+        self.redraw()
+        self.state.record_edit()
 
     def _update_xy(self, _event: object = None) -> None:
         """Re-read the current worksheet as a scatter plot."""

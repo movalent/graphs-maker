@@ -196,12 +196,18 @@ class SheetView(ttk.Frame):
         self.canvas.bind('<Button-1>', self._on_click)
         self.canvas.bind('<Double-Button-1>', self._on_double_click)
         self.canvas.bind('<Motion>', self._on_motion)
+        self.canvas.bind('<Control-v>', self._on_paste)
+        self.canvas.bind('<Command-v>', self._on_paste)  # Mac
 
         self._active_editor: tk.Entry | None = None
         self._edit_row: int | None = None
         self._edit_col: int | None = None
         self._original_value: str = ""
         self._canvas_edit_binding: str | None = None
+        # Track the last clicked cell for paste targeting
+        self._selection_start: tuple[int, int] | None = None
+        # Optional batch edit callback for multi-cell paste
+        self._on_cell_edit_batch: Callable[[list[tuple[int, int, str]]], None] | None = None
         self._draw()
 
     def set_table(self, table: pd.DataFrame | None) -> None:
@@ -459,6 +465,15 @@ class SheetView(ttk.Frame):
                 fill=CELL_TEXT,
                 font=CELL_FONT,
             )
+        # Draw paste target highlight (blue border) after all cells
+        if self._selection_start is not None and row == self._selection_start[0]:
+            col = self._selection_start[1]
+            if LABEL_COLUMN < col < columns:
+                left = ROW_HEADER_WIDTH + (col - LABEL_COLUMN - 1) * CELL_WIDTH
+                self.canvas.create_rectangle(
+                    left, top, left + CELL_WIDTH, top + CELL_HEIGHT,
+                    outline='#0078d7', width=2, fill=''
+                )
 
     def _draw_headers(self, rows: int, columns: int) -> None:
         """Draw the column headings and the row numbers, highlighting the chosen ones.
@@ -540,11 +555,11 @@ class SheetView(ttk.Frame):
     # -- interaction -----------------------------------------------------------------
 
     def _on_click(self, event: tk.Event[tk.Misc]) -> None:
-        """Toggle a measurement column when its heading is clicked.
+        """Toggle a measurement column when its heading is clicked, or set paste target.
 
         The click is translated back into a cell through the canvas scroll offset, so a
         click on a heading still picks the column under the pointer once the grid has been
-        scrolled sideways.
+        scrolled sideways. Clicking a data cell sets the paste target position.
 
         Args:
             event: The mouse click, with coordinates relative to the canvas.
@@ -560,7 +575,17 @@ class SheetView(ttk.Frame):
             column = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
             if left >= ROW_HEADER_WIDTH and LABEL_COLUMN < column < self.table.shape[1]:
                 self.toggle_column(column)
+            self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
             return
+        # Click in data area - set paste target
+        if left >= ROW_HEADER_WIDTH:
+            row = int((top - COLUMN_HEADER_HEIGHT) // CELL_HEIGHT)
+            col = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+            max_row = min(len(self.table.index), MAX_PREVIEW_ROWS)
+            if 0 <= row < max_row and col < self.table.shape[1]:
+                self._selection_start = (row, col)
+                self._draw()  # Redraw to show selection highlight
+                self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
     def _on_motion(self, event: tk.Event[tk.Misc]) -> None:
         """Change cursor to indicate editable cells on hover."""
         if self.table is None or self._active_editor is not None:
@@ -591,6 +616,7 @@ class SheetView(ttk.Frame):
             and self._is_editable_cell(row, col)
         ):
             self._start_edit(row, col)
+        self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
 
     def _is_editable_cell(self, row: int, col: int) -> bool:
         """Return True if the cell at (row, col) has an editable role (GROUP or CONDITIONS)."""
@@ -667,6 +693,77 @@ class SheetView(ttk.Frame):
         self._cleanup_editor()
         self._draw()
         return 'break' if event is not None else None
+
+    def _get_paste_target(self) -> tuple[int, int] | None:
+        """Return (row, col) where paste should start, or None if no valid target.
+
+        Priority: active editor position > last clicked cell.
+        """
+        if self._edit_row is not None and self._edit_col is not None:
+            return (self._edit_row, self._edit_col)
+        return self._selection_start
+
+    def _parse_clipboard_grid(self, text: str) -> list[list[str]]:
+        """Parse clipboard text into 2D list of cell strings.
+
+        Excel copies as tab-separated rows with newlines between rows.
+        Example: "A1\tB1\nA2\tB2" -> [["A1", "B1"], ["A2", "B2"]]
+        """
+        rows = text.strip().split('\n')
+        return [row.split('\t') for row in rows]
+
+    def _on_paste(self, event: tk.Event[tk.Misc]) -> str | None:
+        """Paste clipboard data at the current cursor/selection position."""
+        target = self._get_paste_target()
+        if target is None or self.table is None:
+            return 'break'
+        try:
+            text = self.clipboard_get()
+        except tk.TclError:
+            return 'break'
+        if not text:
+            return 'break'
+
+        grid = self._parse_clipboard_grid(text)
+        if not grid or not grid[0]:
+            return 'break'
+
+        start_row, start_col = target
+        n_rows = len(grid)
+        n_cols = len(grid[0])
+
+        # Validate bounds
+        max_row = min(len(self.table.index), MAX_PREVIEW_ROWS)
+        max_col = self.table.shape[1]
+        if start_row >= max_row or start_col >= max_col:
+            return 'break'
+
+        # Truncate if paste exceeds grid
+        n_rows = min(n_rows, max_row - start_row)
+        n_cols = min(n_cols, max_col - start_col)
+        grid = [row[:n_cols] for row in grid[:n_rows]]
+
+        # Apply all edits to the table
+        edits: list[tuple[int, int, str]] = []
+        for dr, row_data in enumerate(grid):
+            for dc, cell_text_val in enumerate(row_data):
+                r, c = start_row + dr, start_col + dc
+                if 0 <= r < max_row and c < max_col:
+                    self.table.iat[r, c] = cell_text_val
+                    edits.append((r, c, cell_text_val))
+
+        if edits:
+            # Use batch callback if available, otherwise fall back to single edit callback
+            if self._on_cell_edit_batch is not None:
+                self._on_cell_edit_batch(edits)
+            elif self._on_cell_edit is not None:
+                # Fallback: fire single edits (less efficient but works)
+                for r, c, val in edits:
+                    self._on_cell_edit(r, c, val)
+            else:
+                self._draw()
+
+        return 'break'
 
     def _cleanup_editor(self) -> None:
         """Destroy the active editor and reset state."""
