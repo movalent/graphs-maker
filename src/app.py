@@ -397,9 +397,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 app.root.destroy()
                 return
         elif choice == 'bar_grouped':
-            app.state.config.grouped_layout = True
-            app.redraw(mark_dirty=False)
-        # 'bar' needs nothing extra: EMPTY_DATASET already defaults to a bar graph.
+            app._show_empty_sheet(grouped=True)
+        else:
+            # 'bar': EMPTY_DATASET already defaults to a bar graph.
+            app._show_empty_sheet(grouped=False)
         startup_dialog.destroy()
         app.root.deiconify()
 

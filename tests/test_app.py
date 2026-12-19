@@ -3336,6 +3336,43 @@ def test_window_opens_without_a_file(blank_app: GraphPadApp) -> None:
     assert 'Open' in blank_app.file_var.get()
 
 
+def test_empty_bar_graph_shows_an_editable_sheet(blank_app: GraphPadApp) -> None:
+    """Opening a blank bar graph installs an empty sheet to paste data into."""
+    blank_app._show_empty_sheet(grouped=False)
+    assert blank_app.input_path is None
+    assert blank_app._source_table is not None
+    assert blank_app.sheet.table is not None
+    assert blank_app.state.config.grouped_layout is False
+    assert 'Empty sheet' in blank_app.sheet_caption.cget('text')
+    assert blank_app.canvas.figure is not None
+
+
+def test_empty_bar_grouped_graph_shows_an_editable_sheet(
+    blank_app: GraphPadApp,
+) -> None:
+    """Opening a blank bar-grouped graph installs an empty sheet with grouped layout on."""
+    blank_app._show_empty_sheet(grouped=True)
+    assert blank_app.input_path is None
+    assert blank_app._source_table is not None
+    assert blank_app.sheet.table is not None
+    assert blank_app.state.config.grouped_layout is True
+    assert 'Empty sheet' in blank_app.sheet_caption.cget('text')
+
+
+def test_paste_into_empty_sheet_creates_samples_and_draws_graph(
+    blank_app: GraphPadApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pasting numbers into the empty sheet builds samples and draws bars."""
+    blank_app._show_empty_sheet(grouped=False)
+    blank_app.sheet._selection_start = (0, 1)
+    blank_app.sheet._selection_end = (0, 1)
+    monkeypatch.setattr(blank_app.sheet, 'clipboard_get', lambda: '100\t200\t300\n')
+    blank_app.sheet._on_paste(SimpleNamespace())
+    assert len(blank_app.state.dataset.samples) == 3
+    assert len(blank_app.canvas.figure.axes) == 1
+    assert blank_app.input_path is None
+
+
 def test_load_file_shows_the_sheet(blank_app: GraphPadApp, bar_book: Path) -> None:
     assert blank_app.load_file(bar_book)
     assert row_count(blank_app) == 8

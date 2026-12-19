@@ -69,6 +69,10 @@ MODIFIER_KEYS = frozenset({'ctrl', 'control', 'shift'})
 # A window opened before a file is chosen still needs a dataset, so there is something to
 # draw and the panel can be built and tested without a workbook.
 EMPTY_DATASET = Dataset(samples=())
+# Size of the empty starter sheet offered when the user opens a blank bar or bar-grouped
+# graph: one label column plus measured columns, and enough replicate rows to paste into.
+EMPTY_SHEET_MEASURED_COLUMNS = 12
+EMPTY_SHEET_ROWS = 30
 # Default starting height of the data preview below the graph. The user can drag the divider
 # to change it, and the grid scrolls inside the preview. The preferred height can be tuned in
 # Preferences -> Data and overrides this default.
@@ -322,6 +326,34 @@ class DataPaneMixin(_AppBase):
         self._preview_row_offset = 0
         self._source_table: pd.DataFrame | None = None
 
+    def _show_empty_sheet(self, grouped: bool = False) -> None:
+        """Install an empty, editable worksheet so data can be pasted straight in.
+
+        Used by the welcome window for ``'bar'`` and ``'bar_grouped'`` starts, so the
+        data pane is not left showing ``No file loaded`` with nothing to paste into.
+        The sheet lives only in memory until the user opens a real workbook, which
+        replaces it through the normal :meth:`load_file` flow.
+
+        Args:
+            grouped: Whether the graph should use grouped (nested) bar layout.
+
+        """
+        table = pd.DataFrame(
+            [[None] * (EMPTY_SHEET_MEASURED_COLUMNS + 1) for _ in range(EMPTY_SHEET_ROWS)]
+        )
+        self._source_table = table
+        self.sheet.set_table(table)
+        self.sheet.set_mode('columns')
+        self.sheet.set_assignment({})
+        self.sheet.select_all_columns()
+        self._preview_row_offset = 0
+        self.sheet_caption.configure(
+            text='Empty sheet — paste data into the measured columns to plot'
+        )
+        if grouped:
+            self.state.config.grouped_layout = True
+        self.redraw(mark_dirty=False)
+
     def _show_help_dialog(self) -> None:
         """Show the data pane shortcuts help dialog."""
         from src.ui.help_dialog import show_help_dialog
@@ -520,7 +552,7 @@ class DataPaneMixin(_AppBase):
 
     def _on_sheet_cell_edited(self, row: int, column: int, text: str) -> None:
         """Apply a sample rename or group assignment to the in-memory worksheet and graph."""
-        if self.syncing or self.input_path is None:
+        if self.syncing:
             return
         source_row = row - self._preview_row_offset
         table = self._source_table if self._source_table is not None else self.sheet.table
@@ -565,7 +597,9 @@ class DataPaneMixin(_AppBase):
             )
             return
         try:
-            dataset = read_dataset_from_table(candidate, self.input_path, layout, self.sheet.columns)
+            dataset = read_dataset_from_table(
+                candidate, self.input_path or Path('<empty sheet>'), layout, self.sheet.columns
+            )
         except (ExcelLayoutError, ValueError) as error:
             messagebox.showerror('Cannot read the edited sheet', str(error), parent=self.root)
             return
@@ -607,7 +641,7 @@ class DataPaneMixin(_AppBase):
 
     def _on_sheet_cell_edited_batch(self, edits: list[tuple[int, int, str]]) -> None:
         """Apply multiple cell edits at once, then rebuild dataset and redraw once."""
-        if self.syncing or self.input_path is None:
+        if self.syncing:
             return
         table = self._source_table if self._source_table is not None else self.sheet.table
         if table is None:
@@ -638,7 +672,9 @@ class DataPaneMixin(_AppBase):
             if layout is None:
                 return
             try:
-                dataset = read_dataset_from_table(candidate, self.input_path, layout, self.sheet.columns)
+                dataset = read_dataset_from_table(
+                    candidate, self.input_path or Path('<empty sheet>'), layout, self.sheet.columns
+                )
             except (ExcelLayoutError, ValueError):
                 return
             if not dataset.samples:
