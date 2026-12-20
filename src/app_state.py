@@ -595,6 +595,21 @@ class AppState:
         self.config.edge_colors.clear()
         self.config.hatches.clear()
 
+    def materialise_colours(self) -> None:
+        """Store every entry's current colour as an explicit, name-keyed colour.
+
+        Palette colours are normally computed by position in :meth:`color_of`, so they
+        stick to the drawing position rather than travelling with the entry when it is
+        reordered. Materialising captures each entry's current colour as an explicit
+        ``config.colors[name]`` entry so it follows the entry wherever it moves.
+        Explicit colours already set by the user are left unchanged. Calling
+        :meth:`reset_colors` clears these entries so colours are reassigned by position
+        again.
+        """
+        for name in self.entry_order:
+            if name not in self.config.colors:
+                self.config.colors[name] = self.color_of(name)
+
     def set_edge_color(self, name: str, color: str) -> bool:
         """Set the outline colour of one sample.
 

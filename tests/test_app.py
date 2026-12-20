@@ -1635,6 +1635,69 @@ def test_dragging_a_scatter_series_reorders_the_graph(
     )
 
 
+def test_dragging_a_bar_keeps_its_palette_colour(blank_app: GraphPadApp, bar_book: Path) -> None:
+    """Dragging a bar keeps its colour travelling with the bar, not the position.
+
+    Palette colours are computed by position, so without materialising them they would
+    stick to the position instead of the bar. Re-applying the palette reassigns by
+    position again.
+    """
+    assert blank_app.load_file(bar_book)
+    # Record each bar's colour and position before reordering.
+    before_order = list(blank_app.state.visible_order)
+    before_colours = [to_hex(_bar(app=blank_app, index=i).get_facecolor()) for i in range(8)]
+
+    # Drag column 1 (Control, currently at position 0) onto column 4 (position 3).
+    blank_app._on_column_reordered(1, 4)
+    blank_app.root.update()
+
+    # Control moved to index 3 and kept its original colour.
+    control_index = blank_app.state.visible_order.index('Control')
+    assert control_index == 3
+    assert to_hex(_bar(app=blank_app, index=control_index).get_facecolor()) == before_colours[0]
+    # Every other bar also kept its colour, just at a new position.
+    for index, name in enumerate(blank_app.state.visible_order):
+        original_index = before_order.index(name)
+        assert to_hex(_bar(app=blank_app, index=index).get_facecolor()) == before_colours[original_index]
+
+
+def test_dragging_a_bar_keeps_a_manual_colour(blank_app: GraphPadApp, bar_book: Path) -> None:
+    """A manually set colour still travels with the bar when it is reordered."""
+    assert blank_app.load_file(bar_book)
+    blank_app.state.set_color('Control', '#ff0000')
+    blank_app.root.update()
+
+    # Drag column 1 (Control) onto column 4.
+    blank_app._on_column_reordered(1, 4)
+    blank_app.root.update()
+
+    control_index = blank_app.state.visible_order.index('Control')
+    assert control_index == 3
+    assert to_hex(_bar(app=blank_app, index=control_index).get_facecolor()) == '#ff0000'
+    assert blank_app.state.config.colors['Control'] == '#ff0000'
+
+
+def test_reapplying_palette_after_drag_uses_position_order(
+    blank_app: GraphPadApp, bar_book: Path
+) -> None:
+    """After dragging, choosing the palette again reassigns colours by new position."""
+    assert blank_app.load_file(bar_book)
+
+    # Drag column 1 (Control) onto column 4.
+    blank_app._on_column_reordered(1, 4)
+    blank_app.root.update()
+    control_index = blank_app.state.visible_order.index('Control')
+    assert control_index == 3
+
+    # Re-apply a different palette: colours are reassigned by new position.
+    blank_app._choose_palette('viridis')
+    blank_app.root.update()
+
+    expected = palette_colors('viridis', len(blank_app.state.visible_order))
+    for index, _name in enumerate(blank_app.state.visible_order):
+        assert to_hex(_bar(app=blank_app, index=index).get_facecolor()) == expected[index]
+
+
 def test_readding_a_column_keeps_its_position_in_the_graph(blank_app: GraphPadApp, bar_book: Path) -> None:
     """A column taken off and clicked back on returns to its column order, not the end.
 

@@ -585,6 +585,12 @@ class DataPaneMixin(_AppBase):
         target_pos = order.index(target_name)
         if source_pos == target_pos:
             return
+        # Materialise the current colour of every entry as an explicit colour so it
+        # travels with the entry when reordered. Palette colours are otherwise computed
+        # by position in ``color_of`` and would stick to the position instead of the bar.
+        # Explicit colours are unchanged by this. Re-applying the palette clears them so
+        # colours are reassigned by position again.
+        self.state.materialise_colours()
         step = 1 if target_pos > source_pos else -1
         current = source_pos
         while current != target_pos:
