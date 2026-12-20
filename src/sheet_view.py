@@ -650,25 +650,35 @@ class SheetView(ttk.Frame):
         left = self.canvas.canvasx(event.x)
         top = self.canvas.canvasy(event.y)
         if top < COLUMN_HEADER_HEIGHT:
-            # The first heading is column 1, because the label column is drawn in the
-            # index strip rather than as a heading of its own.
-            column = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
-            if left >= ROW_HEADER_WIDTH and LABEL_COLUMN < column < self.table.shape[1]:
-                # Record where the press started. A short release toggles the column; a
-                # move beyond the drag threshold starts a reorder drag instead.
-                self._drag_origin_column = column
-                self._drag_origin_x = left
-                self._dragging_column = False
-                self._drag_target_column = None
-                self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
-                self._clear_selection()
+            # Columns are drawn in display order (graph order first, then unchosen
+            # columns), so map the pointer position to the displayed column rather than
+            # assuming worksheet order.
+            position = int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+            display = self._display_columns()
+            if not display or left < ROW_HEADER_WIDTH:
+                return
+            position = max(0, min(position, len(display) - 1))
+            column = display[position]
+            # Record where the press started. A short release toggles the column; a
+            # move beyond the drag threshold starts a reorder drag instead.
+            self._drag_origin_column = column
+            self._drag_origin_x = left
+            self._dragging_column = False
+            self._drag_target_column = None
+            self.canvas.focus_set()  # Ensure keyboard focus for Ctrl+V
+            self._clear_selection()
             return
         # Click in data area - set paste target or extend selection
         if left >= ROW_HEADER_WIDTH:
             row = int((top - COLUMN_HEADER_HEIGHT) // CELL_HEIGHT)
-            col = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+            position = int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+            display = self._display_columns()
+            if not display:
+                return
+            position = max(0, min(position, len(display) - 1))
+            col = display[position]
             max_row = min(len(self.table.index), MAX_PREVIEW_ROWS)
-            if 0 <= row < max_row and col < self.table.shape[1]:
+            if 0 <= row < max_row:
                 # Check for Shift modifier to extend selection
                 shift_pressed = bool(event.state & 0x0001)
                 if shift_pressed and self._selection_start is not None:
@@ -717,9 +727,14 @@ class SheetView(ttk.Frame):
         if left < ROW_HEADER_WIDTH or top < COLUMN_HEADER_HEIGHT:
             return
         row = int((top - COLUMN_HEADER_HEIGHT) // CELL_HEIGHT)
-        col = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+        position = int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+        display = self._display_columns()
+        if not display:
+            return
+        position = max(0, min(position, len(display) - 1))
+        col = display[position]
         max_row = min(len(self.table.index), MAX_PREVIEW_ROWS)
-        if 0 <= row < max_row and col < self.table.shape[1]:
+        if 0 <= row < max_row:
             self._selection_end = (row, col)
             self._draw()  # Redraw to show updated selection
 
@@ -797,7 +812,12 @@ class SheetView(ttk.Frame):
         top = self.canvas.canvasy(event.y)
         if top >= COLUMN_HEADER_HEIGHT and left >= ROW_HEADER_WIDTH:
             row = int((top - COLUMN_HEADER_HEIGHT) // CELL_HEIGHT)
-            col = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+            position = int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+            display = self._display_columns()
+            if not display:
+                return
+            position = max(0, min(position, len(display) - 1))
+            col = display[position]
             if self._is_editable_cell(row, col):
                 self.canvas.config(cursor='ibeam')
                 return
@@ -812,10 +832,14 @@ class SheetView(ttk.Frame):
         if top < COLUMN_HEADER_HEIGHT or left < ROW_HEADER_WIDTH:
             return
         row = int((top - COLUMN_HEADER_HEIGHT) // CELL_HEIGHT)
-        col = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+        position = int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+        display = self._display_columns()
+        if not display:
+            return
+        position = max(0, min(position, len(display) - 1))
+        col = display[position]
         if (
             0 <= row < min(len(self.table.index), MAX_PREVIEW_ROWS)
-            and col < self.table.shape[1]
             and self._is_editable_cell(row, col)
         ):
             self._clear_selection()
