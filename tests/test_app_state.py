@@ -765,6 +765,62 @@ def test_replacing_scatter_dataset_keeps_present_order_and_appends_new_series() 
     assert state.series_names == ('S2', 'S1', 'S3')
 
 
+def test_readding_a_removed_sample_returns_it_to_its_sheet_position() -> None:
+    """A column taken off the graph and clicked back on keeps its column order.
+
+    Removed names stay as placeholders in the order, so re-adding the column puts the
+    sample back where its worksheet column sits rather than appending it at the end.
+    """
+    dataset = Dataset(
+        samples=(
+            Sample('Control', '', (1.0,)),
+            Sample('42C', '', (2.0,)),
+            Sample('Low Mg', '', (3.0,)),
+            Sample('Low pDNA', '', (4.0)),
+        ),
+        y_label='Value',
+    )
+    state = AppState(dataset)
+    assert state.visible_order == ('Control', '42C', 'Low Mg', 'Low pDNA')
+
+    reduced = Dataset(
+        samples=tuple(sample for sample in dataset.samples if sample.name != 'Low Mg'),
+        y_label='Value',
+    )
+    state.replace_dataset(reduced)
+    assert state.visible_order == ('Control', '42C', 'Low pDNA')
+
+    state.replace_dataset(dataset)
+    assert state.visible_order == ('Control', '42C', 'Low Mg', 'Low pDNA')
+
+
+def test_readding_a_removed_scatter_series_returns_it_to_its_sheet_position() -> None:
+    """A scatter series taken off and clicked back on keeps its column order."""
+    dataset = Dataset(
+        samples=(),
+        series=(
+            XYSeries('S1', (XYPoint(1.0, 2.0),)),
+            XYSeries('S2', (XYPoint(1.0, 3.0),)),
+            XYSeries('S3', (XYPoint(1.0, 4.0),)),
+        ),
+        y_label='Value',
+    )
+    state = AppState(dataset)
+    state.config.chart = 'scatter'
+    assert state.series_names == ('S1', 'S2', 'S3')
+
+    reduced = Dataset(
+        samples=(),
+        series=tuple(series for series in dataset.series if series.name != 'S2'),
+        y_label='Value',
+    )
+    state.replace_dataset(reduced)
+    assert state.series_names == ('S1', 'S3')
+
+    state.replace_dataset(dataset)
+    assert state.series_names == ('S1', 'S2', 'S3')
+
+
 def test_reset_restores_the_scatter_sheet_order() -> None:
     dataset = Dataset(
         samples=(),

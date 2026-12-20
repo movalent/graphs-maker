@@ -325,8 +325,11 @@ class AppState:
     def replace_dataset(self, dataset: Dataset) -> None:
         """Swap in a freshly read dataset, keeping the current settings.
 
-        The chosen sample and scatter-series orders are kept, but names that are no longer
-        present are dropped. Newly present names follow the replacement dataset order.
+        The chosen sample and scatter-series orders are kept. Names that are no longer
+        present stay as placeholders in the order, so a column taken off the graph and
+        clicked back on returns to the position its worksheet column occupies instead of
+        being appended at the end. Genuinely new names are appended at the end by
+        :meth:`Dataset.ordered`, while manual reordering of the kept entries is preserved.
 
         Args:
             dataset: The dataset read with the new column selection.
@@ -337,10 +340,13 @@ class AppState:
         present_series = {series.name for series in dataset.series}
         self.sheet_order = tuple(sample.name for sample in dataset.samples)
         self.sheet_series_order = tuple(series.name for series in dataset.series)
-        self.config.sample_order = tuple(name for name in self.config.sample_order if name in present)
+        # Names that are no longer present stay as placeholders in the order. That way a
+        # column taken off the graph and clicked back on returns to the position its
+        # worksheet column occupies instead of being appended at the end. Dataset.ordered
+        # already filters out names that are not in the dataset and appends genuinely new
+        # names at the end, so manual reordering of the kept entries is preserved.
         if not self.config.sample_order:
             self.config.sample_order = self.sheet_order
-        self.config.series_order = tuple(name for name in self.config.series_order if name in present_series)
         if not self.config.series_order:
             self.config.series_order = self.sheet_series_order
         # Colours and overrides are keyed by sample name, so the ones belonging to a

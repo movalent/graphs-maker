@@ -72,7 +72,7 @@ EMPTY_DATASET = Dataset(samples=())
 # Size of the empty starter sheet offered when the user opens a blank bar or bar-grouped
 # graph: one label column plus measured columns, and enough replicate rows to paste into.
 EMPTY_SHEET_MEASURED_COLUMNS = 12
-EMPTY_SHEET_ROWS = 30
+EMPTY_SHEET_ROWS = 6
 # Default starting height of the data preview below the graph. The user can drag the divider
 # to change it, and the grid scrolls inside the preview. The preferred height can be tuned in
 # Preferences -> Data and overrides this default.

@@ -1558,6 +1558,26 @@ def test_clicking_a_column_number_again_puts_its_bar_back(blank_app: GraphPadApp
     assert row_count(blank_app) == 8
 
 
+def test_readding_a_column_keeps_its_position_in_the_graph(blank_app: GraphPadApp, bar_book: Path) -> None:
+    """A column taken off and clicked back on returns to its column order, not the end.
+
+    Clicking a column heading removes its bar; clicking it again must put the bar back at
+    the position its worksheet column occupies, rather than appending it at the end.
+    """
+    assert blank_app.load_file(bar_book)
+    before = blank_app.state.visible_order
+    column = blank_app.sheet.measured_columns()[2]  # third bar, in the middle of the graph
+    name = before[2]
+
+    blank_app.sheet.toggle_column(column)
+    blank_app.root.update()
+    assert name not in blank_app.state.visible_order
+
+    blank_app.sheet.toggle_column(column)
+    blank_app.root.update()
+    assert blank_app.state.visible_order == before
+
+
 def test_the_last_column_cannot_be_taken_off_the_graph(blank_app: GraphPadApp, bar_book: Path) -> None:
     """An empty graph cannot be clicked back out of, so the last column is kept."""
     assert blank_app.load_file(bar_book)
