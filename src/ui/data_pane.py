@@ -43,7 +43,9 @@ from src.models import (
     X_DIRECTION_LABELS,
     X_DIRECTIONS,
     Dataset,
+    Sample,
     XDirection,
+    XYSeries,
 )
 from src.plotting import plot_dataset
 from src.sheet_view import Role, SheetView
@@ -320,7 +322,12 @@ class DataPaneMixin(_AppBase):
         help_btn.bind('<Enter>', _enter)
         help_btn.bind('<Leave>', _leave)
 
-        self.sheet = SheetView(box, self._on_sheet_changed, self._on_sheet_cell_edited)
+        self.sheet = SheetView(
+            box,
+            self._on_sheet_changed,
+            self._on_sheet_cell_edited,
+            self._on_column_reordered,
+        )
         self.sheet._on_cell_edit_batch = self._on_sheet_cell_edited_batch
         self.sheet.pack(fill=tk.BOTH, expand=True, padx=4, pady=(2, 4))
         self._preview_row_offset = 0
@@ -549,6 +556,92 @@ class DataPaneMixin(_AppBase):
             self._apply_scatter_selection()
         else:
             self._apply_column_selection()
+
+    def _on_column_reordered(self, source_column: int, target_column: int) -> None:
+        """Reorder one plotted series to the position of another in the graph.
+
+        The sheet holds columns in worksheet order, while the graph draws entries in the
+        order of ``config.sample_order`` (bar) or ``config.series_order`` (scatter). Moving
+        a plotted column onto another plotted column moves that entry in the drawing order,
+        then rebuilds the sample list and redraws the graph so both follow the new order.
+
+        Args:
+            source_column: Worksheet column being dragged.
+            target_column: Worksheet column it is dropped on.
+
+        """
+        if self.syncing or self.input_path is None:
+            return
+        plotted = list(self.sheet.columns)
+        if len(plotted) < 2:
+            return
+        name_by_column = self._column_to_name_map()
+        source_name = name_by_column.get(source_column)
+        target_name = name_by_column.get(target_column)
+        if source_name is None or target_name is None or source_name == target_name:
+            return
+        order = self.state.entry_order
+        source_pos = order.index(source_name)
+        target_pos = order.index(target_name)
+        if source_pos == target_pos:
+            return
+        step = 1 if target_pos > source_pos else -1
+        current = source_pos
+        while current != target_pos:
+            self.state.move_entries((current,), step)
+            current += step
+        # Keep the data pane in step with the graph: the plotted columns follow the new
+        # drawing order so group, sample name and data points appear at the same position
+        # in the sheet as they do in the graph.
+        self._sync_sheet_column_order()
+        self._refresh_list()
+        self.redraw()
+
+    def _column_to_name_map(self) -> dict[int, str]:
+        """Return a mapping of each plotted worksheet column to the entry it belongs to.
+
+        Columns are read into samples (bar) or series (scatter) in worksheet order, so a
+        column's position among the plotted columns identifies its entry. A scatter series
+        owns one or more adjacent plotted columns, so every column of a series maps to that
+        series' name.
+        """
+        # The column-to-name mapping must be built in worksheet order so that it stays
+        # correct no matter what order the sheet's columns are currently drawn in.
+        plotted = sorted(self.sheet.columns)
+        mapping: dict[int, str] = {}
+        if self.state.config.chart == 'scatter':
+            # A scatter series owns one or more adjacent plotted columns, so map every
+            # plotted column to the series it belongs to. This only works when the columns
+            # divide evenly among the series; otherwise the mapping is ambiguous.
+            entries: tuple[XYSeries, ...] = self.state.dataset.series
+            if not entries or len(plotted) % len(entries) != 0:
+                return mapping
+            chunk = len(plotted) // len(entries)
+            for series_index, entry in enumerate(entries):
+                base = series_index * chunk
+                for offset in range(chunk):
+                    mapping[plotted[base + offset]] = entry.name
+        else:
+            for column, sample in zip(plotted, self.state.dataset.samples, strict=True):
+                mapping[column] = sample.name
+        return mapping
+
+    def _sync_sheet_column_order(self) -> None:
+        """Order the sheet's plotted columns to match the graph's drawing order.
+
+        After a drag reorder (or a column toggled back in) the sheet preview shows the
+        plotted columns in the same left-to-right order as the bars or points in the graph,
+        so group, sample name and data points stay in step across the two views.
+        """
+        if self.syncing or self.input_path is None:
+            return
+        visible = self.state.visible_order
+        mapping = self._column_to_name_map()
+        column_by_name = {name: column for column, name in mapping.items()}
+        self.sheet.columns = tuple(column_by_name[name] for name in visible if name in column_by_name)
+        # Repaint the preview so the reordered columns (group, names, values) are
+        # visible in the data pane, matching the new bar order on the graph.
+        self.sheet._draw()
 
     def _on_sheet_cell_edited(self, row: int, column: int, text: str) -> None:
         """Apply a sample rename or group assignment to the in-memory worksheet and graph."""
@@ -843,6 +936,9 @@ class DataPaneMixin(_AppBase):
         self.state.replace_dataset(dataset)
         self.state.set_columns(columns)
         self._source_table = table
+        # Keep the data pane column order in step with the graph's drawing order so a
+        # column toggled back in does not reappear at the end of the sheet.
+        self._sync_sheet_column_order()
         self._sync_group_preview()
         self._refresh_list()
         self._refresh_groups()

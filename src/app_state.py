@@ -370,7 +370,7 @@ class AppState:
                 or ``None`` for every measured column.
 
         """
-        self.columns = None if columns is None else tuple(sorted(set(columns)))
+        self.columns = None if columns is None else tuple(dict.fromkeys(columns))
 
     @property
     def samples(self) -> tuple[Sample, ...]:

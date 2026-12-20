@@ -40,6 +40,9 @@ class Role(StrEnum):
 
 CELL_WIDTH = 92
 CELL_HEIGHT = 20
+# How far the pointer must travel from a column-heading press before a short toggle
+# becomes a long-press reorder drag. Keeps a plain click from starting a drag accidentally.
+COLUMN_DRAG_THRESHOLD = 8
 # Width of the strip down the left edge, and of the row number at the head of it. The
 # strip carries the description that used to be a column of its own, so it has to be wide
 # enough for a row label such as ``Conc.1, ng/uL`` to be read without being cut short. The
@@ -66,6 +69,9 @@ HEADER_SELECTED_LINE = '#7aa7e8'
 ROW_SELECTED_FACE = '#ffe9b3'
 ROW_SELECTED_LINE = '#d9ad3c'
 HEADER_TEXT = '#202020'
+# Visual feedback while a column heading is being dragged to reorder the series.
+DRAG_SOURCE_OUTLINE = '#10305c'   # strong blue border around the column being dragged
+DROP_LINE_COLOR = '#007acc'       # vertical drop line showing where it will land
 HEADER_SELECTED_TEXT = '#10305c'
 CELL_TEXT = '#303030'
 # The worksheet column holding the row descriptions, shown down the left index rather than
@@ -155,6 +161,7 @@ class SheetView(ttk.Frame):
         master: tk.Misc,
         on_change: Callable[[], None] | None = None,
         on_cell_edit: Callable[[int, int, str], None] | None = None,
+        on_column_reordered: Callable[[int, int], None] | None = None,
     ) -> None:
         """Build the empty grid.
 
@@ -164,11 +171,15 @@ class SheetView(ttk.Frame):
                 row, so the window can re-read the sheet and redraw the graph.
             on_cell_edit: Called with the worksheet row, column, and new text when a name
                 cell is committed.
+            on_column_reordered: Called with the worksheet column being dragged and the
+                worksheet column it is dropped on, when the user reorders a plotted column
+                with a long press on its heading.
 
         """
         super().__init__(master)
         self._on_change = on_change
         self._on_cell_edit = on_cell_edit
+        self._on_column_reordered = on_column_reordered
         self.table: pd.DataFrame | None = None
         self.columns: tuple[int, ...] = ()
         self.x_row: int | None = None
@@ -178,6 +189,13 @@ class SheetView(ttk.Frame):
         # Roles inferred from the sheet, as zero based positions. The group, conditions and
         # x roles each hold one cell, while the y role holds every measured column.
         self.assignment: dict[Role, tuple[int, ...]] = {}
+        # Drag state for reordering plotted columns by heading. A press on a heading
+        # records the origin; a short release toggles the column, while a move beyond the
+        # threshold starts a reorder drag that ends by reporting source and target columns.
+        self._drag_origin_column: int | None = None
+        self._drag_origin_x: float = 0.0
+        self._dragging_column: bool = False
+        self._drag_target_column: int | None = None
 
         self.canvas = tk.Canvas(self, highlightthickness=0, borderwidth=0, background=GRID_FACE)
         self._vertical = ttk.Scrollbar(self, orient=tk.VERTICAL, command=self.canvas.yview)
@@ -248,7 +266,9 @@ class SheetView(ttk.Frame):
 
         The window sets the selection whenever it re-reads the sheet, and a read that
         dropped a column has to be reflected here without that being mistaken for a click
-        and triggering another read.
+        and triggering another read. The column order is preserved: the first column in
+        ``columns`` is the leftmost one in the preview, which lets the data pane follow
+        the graph's drawing order.
 
         Args:
             columns: Worksheet columns included in the graph, zero based.
@@ -257,7 +277,7 @@ class SheetView(ttk.Frame):
         """
         self._syncing = True
         try:
-            self.columns = tuple(sorted(set(columns)))
+            self.columns = tuple(dict.fromkeys(columns))
             self.x_row = x_row
         finally:
             self._syncing = False
@@ -290,6 +310,18 @@ class SheetView(ttk.Frame):
 
         """
         return () if self.table is None else tuple(range(LABEL_COLUMN + 1, self.table.shape[1]))
+
+    def _display_columns(self) -> tuple[int, ...]:
+        """Return the measured columns in drawing order.
+
+        Chosen columns (those in :attr:`columns`) come first, in graph order, followed by
+        unchosen columns in worksheet order. This is what lets the data pane show the same
+        column order as the graph while still offering every measured column to click on.
+        """
+        chosen = list(self.columns)
+        chosen_set = set(chosen)
+        unchosen = [column for column in self.measured_columns() if column not in chosen_set]
+        return tuple(chosen + unchosen)
 
     def select_all_columns(self) -> None:
         """Show every measured column as included in the graph.
@@ -364,7 +396,7 @@ class SheetView(ttk.Frame):
                 for value in self.table.iloc[:, column]
                 if (number := cell_number(value)) is not None and math.isfinite(number)
             ]
-            for column in self.measured_columns()
+            for column in self._display_columns()
         ]
         return {
             'Min': tuple(min(values) if values else None for values in columns),
@@ -398,8 +430,8 @@ class SheetView(ttk.Frame):
             fill=GRID_FACE,
             outline=GRID_LINE,
         )
-        for column in range(LABEL_COLUMN + 1, columns):
-            left = ROW_HEADER_WIDTH + (column - LABEL_COLUMN - 1) * CELL_WIDTH
+        for position, column in enumerate(self._display_columns()):
+            left = ROW_HEADER_WIDTH + position * CELL_WIDTH
             self.canvas.create_rectangle(
                 left,
                 top,
@@ -470,8 +502,8 @@ class SheetView(ttk.Frame):
         bounds = self._get_selection_bounds()
         has_selection = bounds is not None and bounds[0] <= row <= bounds[2]
 
-        for column in range(LABEL_COLUMN + 1, columns):
-            left = ROW_HEADER_WIDTH + (column - LABEL_COLUMN - 1) * CELL_WIDTH
+        for position, column in enumerate(self._display_columns()):
+            left = ROW_HEADER_WIDTH + position * CELL_WIDTH
 
             # Determine cell appearance
             cell_face = face
@@ -510,13 +542,30 @@ class SheetView(ttk.Frame):
 
         """
         chosen = set(self.columns)
-        for column in range(LABEL_COLUMN + 1, columns):
-            left = ROW_HEADER_WIDTH + (column - LABEL_COLUMN - 1) * CELL_WIDTH
-            if column in chosen:
-                face, text_color, outline = HEADER_SELECTED_FACE, HEADER_SELECTED_TEXT, HEADER_SELECTED_LINE
+        dragging = self._dragging_column and self._drag_origin_column is not None
+        for position, column in enumerate(self._display_columns()):
+            left = ROW_HEADER_WIDTH + position * CELL_WIDTH
+            if dragging and column == self._drag_origin_column:
+                # The column being dragged keeps its chosen colour but gets a stronger
+                # border so it is obvious which series is moving.
+                face, text_color, outline, width = (
+                    HEADER_SELECTED_FACE,
+                    HEADER_SELECTED_TEXT,
+                    DRAG_SOURCE_OUTLINE,
+                    2,
+                )
+            elif column in chosen:
+                face, text_color, outline, width = (
+                    HEADER_SELECTED_FACE,
+                    HEADER_SELECTED_TEXT,
+                    HEADER_SELECTED_LINE,
+                    1,
+                )
             else:
-                face, text_color, outline = HEADER_FACE, HEADER_TEXT, GRID_LINE
-            self.canvas.create_rectangle(left, 0, left + CELL_WIDTH, COLUMN_HEADER_HEIGHT, fill=face, outline=outline)
+                face, text_color, outline, width = HEADER_FACE, HEADER_TEXT, GRID_LINE, 1
+            self.canvas.create_rectangle(
+                left, 0, left + CELL_WIDTH, COLUMN_HEADER_HEIGHT, fill=face, outline=outline, width=width
+            )
             self.canvas.create_text(
                 left + CELL_WIDTH / 2,
                 COLUMN_HEADER_HEIGHT / 2,
@@ -524,6 +573,16 @@ class SheetView(ttk.Frame):
                 fill=text_color,
                 font=HEADER_FONT,
             )
+        # Vertical drop line under the column the dragged series will land on, so the user
+        # can see the drop position while dragging a heading left or right.
+        if dragging and self._drag_target_column is not None:
+            display = list(self._display_columns())
+            if self._drag_target_column in display:
+                position = display.index(self._drag_target_column)
+                left = ROW_HEADER_WIDTH + position * CELL_WIDTH
+                self.canvas.create_line(
+                    left, 0, left, COLUMN_HEADER_HEIGHT, fill=DROP_LINE_COLOR, width=3
+                )
 
         table = self.table
         for row in range(rows):
@@ -595,9 +654,14 @@ class SheetView(ttk.Frame):
             # index strip rather than as a heading of its own.
             column = LABEL_COLUMN + 1 + int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
             if left >= ROW_HEADER_WIDTH and LABEL_COLUMN < column < self.table.shape[1]:
-                self.toggle_column(column)
-            self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
-            self._clear_selection()
+                # Record where the press started. A short release toggles the column; a
+                # move beyond the drag threshold starts a reorder drag instead.
+                self._drag_origin_column = column
+                self._drag_origin_x = left
+                self._dragging_column = False
+                self._drag_target_column = None
+                self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
+                self._clear_selection()
             return
         # Click in data area - set paste target or extend selection
         if left >= ROW_HEADER_WIDTH:
@@ -619,11 +683,37 @@ class SheetView(ttk.Frame):
                 self.canvas.focus_set()  # Ensure canvas gets keyboard focus for Ctrl+V
 
     def _on_drag(self, event: tk.Event[tk.Misc]) -> None:
-        """Extend selection while dragging."""
-        if self.table is None or not self._selecting:
+        """Extend a cell selection, or drag a column heading to reorder it.
+
+        A heading press that moves past :const:`COLUMN_DRAG_THRESHOLD` horizontally starts a
+        reorder drag: the source column is highlighted and a drop indicator follows the
+        pointer until release. Cell-area selection drags keep their existing behaviour.
+        """
+        if self.table is None:
             return
         left = self.canvas.canvasx(event.x)
         top = self.canvas.canvasy(event.y)
+        # A column-heading drag takes priority over extending a cell selection.
+        if self._drag_origin_column is not None and not self._dragging_column:
+            if abs(left - self._drag_origin_x) > COLUMN_DRAG_THRESHOLD:
+                self._dragging_column = True
+                self._drag_target_column = self._drag_origin_column
+                self._draw()
+            return
+        if self._dragging_column:
+            # Follow the pointer horizontally; the column under it is the drop target.
+            # Columns are drawn in display order, so the pointer maps to a display position.
+            position = int((left - ROW_HEADER_WIDTH) // CELL_WIDTH)
+            display = self._display_columns()
+            position = max(0, min(position, len(display) - 1))
+            column = display[position]
+            if column != self._drag_target_column:
+                self._drag_target_column = column
+                self._draw()
+            return
+        # Extend selection while dragging over data cells.
+        if not self._selecting:
+            return
         if left < ROW_HEADER_WIDTH or top < COLUMN_HEADER_HEIGHT:
             return
         row = int((top - COLUMN_HEADER_HEIGHT) // CELL_HEIGHT)
@@ -634,8 +724,38 @@ class SheetView(ttk.Frame):
             self._draw()  # Redraw to show updated selection
 
     def _on_release(self, event: tk.Event[tk.Misc]) -> None:
-        """End drag selection."""
+        """End a drag: finish a column reorder or toggle a short-clicked heading."""
+        if self._dragging_column:
+            # A reorder drag: report source and target plotted columns to the window.
+            source = self._drag_origin_column
+            target = self._drag_target_column
+            self._reset_drag()
+            if (
+                source is not None
+                and target is not None
+                and target != source
+                and target in self.columns
+                and self._on_column_reordered is not None
+            ):
+                self._on_column_reordered(source, target)
+            return
+        if self._drag_origin_column is not None:
+            # Short press on a heading: toggle the column in or out of the graph.
+            column = self._drag_origin_column
+            self._drag_origin_column = None
+            self._drag_origin_x = 0.0
+            self._drag_target_column = None
+            self.toggle_column(column)
+            return
         self._selecting = False
+
+    def _reset_drag(self) -> None:
+        """Clear drag state and redraw so the drag feedback disappears."""
+        self._dragging_column = False
+        self._drag_origin_column = None
+        self._drag_origin_x = 0.0
+        self._drag_target_column = None
+        self._draw()
 
     # -- selection helpers ---------------------------------------------------------
 
@@ -1029,14 +1149,14 @@ class SheetView(ttk.Frame):
         """
         if self.table is None or column == LABEL_COLUMN or column not in self.measured_columns():
             return
-        chosen = set(self.columns)
+        chosen = list(self.columns)
         if column in chosen:
             if len(chosen) == 1:
                 return
-            chosen.discard(column)
+            chosen.remove(column)
         else:
-            chosen.add(column)
-        self.columns = tuple(sorted(chosen))
+            chosen.append(column)
+        self.columns = tuple(chosen)
         self._draw()
         self._report()
 

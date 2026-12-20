@@ -1558,6 +1558,83 @@ def test_clicking_a_column_number_again_puts_its_bar_back(blank_app: GraphPadApp
     assert row_count(blank_app) == 8
 
 
+def test_dragging_a_column_to_a_later_position_reorders_the_graph(blank_app: GraphPadApp, bar_book: Path) -> None:
+    """Dragging a column heading onto a later column moves that series to that position.
+
+    A long press on a heading is a reorder drag; the bar lands at the target column's
+    position instead of being appended at the end.
+    """
+    assert blank_app.load_file(bar_book)
+    before = blank_app.state.visible_order
+    assert before == (
+        'Control', '42C', 'Low Mg', 'Low pDNA', 'Phi29-XT', 'EquiPhi29', 'Saiyan 1', 'Saitan 2'
+    )
+    # Drag column 1 (Control) onto column 4 (Low pDNA): Control moves to Low pDNA's
+    # position (index 3), shifting Low pDNA one place to the left.
+    blank_app._on_column_reordered(1, 4)
+    blank_app.root.update()
+    assert blank_app.state.visible_order == (
+        '42C', 'Low Mg', 'Low pDNA', 'Control', 'Phi29-XT', 'EquiPhi29', 'Saiyan 1', 'Saitan 2'
+    )
+    # The sample list follows the same order as the graph.
+    assert blank_app.state.visible_order == tuple(blank_app.state.entry_order)
+
+
+def test_dragging_a_column_to_an_earlier_position_reorders_the_graph(
+    blank_app: GraphPadApp, bar_book: Path
+) -> None:
+    """Dragging a column heading onto an earlier column moves that series left."""
+    assert blank_app.load_file(bar_book)
+    # Drag column 4 (Low pDNA) onto column 1 (Control): Low pDNA moves to index 0.
+    blank_app._on_column_reordered(4, 1)
+    blank_app.root.update()
+    assert blank_app.state.visible_order == (
+        'Low pDNA', 'Control', '42C', 'Low Mg', 'Phi29-XT', 'EquiPhi29', 'Saiyan 1', 'Saitan 2'
+    )
+
+
+def test_dragging_a_column_onto_itself_changes_nothing(blank_app: GraphPadApp, bar_book: Path) -> None:
+    """Dropping a column on its own position leaves the order untouched."""
+    assert blank_app.load_file(bar_book)
+    before = blank_app.state.visible_order
+    blank_app._on_column_reordered(2, 2)
+    blank_app.root.update()
+    assert blank_app.state.visible_order == before
+
+
+def test_dragging_a_scatter_series_reorders_the_graph(
+    blank_app: GraphPadApp, scatter_book: Path
+) -> None:
+    """Dragging a scatter column heading reorders the series it belongs to.
+
+    A scatter series owns several adjacent plotted columns, so dragging any of them moves
+    that whole series to the target series' position.
+    """
+    assert blank_app.load_file(scatter_book)
+    blank_app.chart_var.set('Scatter plot')
+    blank_app._update_chart()
+    blank_app.root.update()
+    assert blank_app.sheet.columns == tuple(range(1, 11))
+    before = blank_app.state.series_names
+    assert before == (
+        'WT Phi29: Control',
+        'WT Phi29: 42C',
+        'WT Phi29: Low Mg',
+        'WT Phi29: Low pDNA',
+        'Phi29-XT: Standard',
+    )
+    # Drag column 4 (series 'WT Phi29: 42C') onto column 1 (series 'WT Phi29: Control').
+    blank_app._on_column_reordered(4, 1)
+    blank_app.root.update()
+    assert blank_app.state.series_names == (
+        'WT Phi29: 42C',
+        'WT Phi29: Control',
+        'WT Phi29: Low Mg',
+        'WT Phi29: Low pDNA',
+        'Phi29-XT: Standard',
+    )
+
+
 def test_readding_a_column_keeps_its_position_in_the_graph(blank_app: GraphPadApp, bar_book: Path) -> None:
     """A column taken off and clicked back on returns to its column order, not the end.
 

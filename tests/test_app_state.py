@@ -821,6 +821,61 @@ def test_readding_a_removed_scatter_series_returns_it_to_its_sheet_position() ->
     assert state.series_names == ('S1', 'S2', 'S3')
 
 
+def test_move_entries_walks_an_entry_to_a_target_position() -> None:
+    """Repeated single-step moves place one entry at an arbitrary position, shifting the rest.
+
+    This is what a column reorder drag does: walk the dragged entry to the target position,
+    one adjacent swap at a time.
+    """
+    dataset = Dataset(
+        samples=(
+            Sample('A', '', (1.0,)),
+            Sample('B', '', (2.0,)),
+            Sample('C', '', (3.0,)),
+            Sample('D', '', (4.0,)),
+        ),
+        y_label='Value',
+    )
+    state = AppState(dataset)
+    assert state.visible_order == ('A', 'B', 'C', 'D')
+
+    # Walk A from index 0 to index 3, one swap at a time.
+    state.move_entries((0,), 1)
+    assert state.visible_order == ('B', 'A', 'C', 'D')
+    state.move_entries((1,), 1)
+    assert state.visible_order == ('B', 'C', 'A', 'D')
+    state.move_entries((2,), 1)
+    assert state.visible_order == ('B', 'C', 'D', 'A')
+
+    # Walk D back from index 3 to index 0.
+    state.move_entries((3,), -1)
+    assert state.visible_order == ('B', 'C', 'A', 'D')
+    state.move_entries((2,), -1)
+    assert state.visible_order == ('B', 'A', 'C', 'D')
+    state.move_entries((1,), -1)
+    assert state.visible_order == ('A', 'B', 'C', 'D')
+
+
+def test_move_entries_reorders_scatter_series_to_a_target_position() -> None:
+    """Scatter series reorder works the same way as bar samples."""
+    dataset = Dataset(
+        samples=(),
+        series=(
+            XYSeries('S1', (XYPoint(1.0, 2.0),)),
+            XYSeries('S2', (XYPoint(1.0, 3.0),)),
+            XYSeries('S3', (XYPoint(1.0, 4.0),)),
+        ),
+        y_label='Value',
+    )
+    state = AppState(dataset)
+    state.config.chart = 'scatter'
+    assert state.series_names == ('S1', 'S2', 'S3')
+
+    # Walk S2 from index 1 to index 0.
+    state.move_entries((1,), -1)
+    assert state.series_names == ('S2', 'S1', 'S3')
+
+
 def test_reset_restores_the_scatter_sheet_order() -> None:
     dataset = Dataset(
         samples=(),
